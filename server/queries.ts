@@ -135,6 +135,22 @@ query Checks($owner: String!, $name: String!, $number: Int!) {
   }
 }`;
 
+/** One page of the head commit's checks, for settling a failing rollup the 50-check queries cut off. */
+export const CHECK_CONTEXTS_QUERY = `
+query CheckContexts($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      commits(last: 1) {
+        nodes { commit { statusCheckRollup { contexts(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes {
+          __typename
+          ... on CheckRun { name status conclusion startedAt completedAt detailsUrl }
+          ... on StatusContext { context state targetUrl }
+        } } } } }
+      }
+    }
+  }
+}`;
+
 /** The last 100 commits, for a PR with more new commits than the detail query carries. */
 export const ALL_COMMITS_QUERY = `
 query AllCommits($owner: String!, $name: String!, $number: Int!) {

@@ -16,15 +16,27 @@ interface Over {
   mergeable?: string;
   headLogins?: string[];
   contexts?: unknown[];
+  /** The 50-check list was cut off. */
+  truncated?: boolean;
+  /** Pages the CheckContexts query returns, in order. */
+  pages?: unknown[][];
   squashAllowed?: boolean;
 }
 
 function setup(over: Over = {}) {
   const calls: string[][] = [];
+  const pageCalls: unknown[] = [];
   const o = { viewer: 'me', author: 'me', admin: true, rollup: 'SUCCESS', state: 'OPEN', headLogins: [], ...over };
+  const contextPage = (vars: { after?: string | null }) => {
+    pageCalls.push(vars.after);
+    const i = vars.after ? Number(vars.after) : 0;
+    const pages = o.pages ?? [];
+    const contexts = { pageInfo: { hasNextPage: i + 1 < pages.length, endCursor: String(i + 1) }, nodes: pages[i] ?? [] };
+    return { repository: { pullRequest: { commits: { nodes: [{ commit: { statusCheckRollup: { contexts } } }] } } } };
+  };
   const client = {
     lastRate: undefined,
-    graphql: async () => ({
+    graphql: async (_q: string, vars: { after?: string | null }, name: string) => name === 'CheckContexts' ? contextPage(vars) : ({
       viewer: { login: o.viewer },
       repository: {
         viewerPermission: o.permission,
@@ -47,7 +59,9 @@ function setup(over: Over = {}) {
                 commit: {
                   author: { user: o.headLogins[0] ? { login: o.headLogins[0] } : null },
                   committer: { user: null },
-                  statusCheckRollup: o.rollup ? { state: o.rollup, contexts: { nodes: o.contexts ?? [] } } : null,
+                  statusCheckRollup: o.rollup
+                    ? { state: o.rollup, contexts: { pageInfo: { hasNextPage: o.truncated === true }, nodes: o.contexts ?? [] } }
+                    : null,
                 },
               },
             ],
@@ -61,7 +75,7 @@ function setup(over: Over = {}) {
     if (o.ghError) throw Object.assign(new Error('gh failed'), o.ghError);
     return '';
   });
-  return { p, calls };
+  return { p, calls, pageCalls };
 }
 
 const ref = { repo: 'acme-api', number: 7 };
@@ -184,6 +198,36 @@ describe('server-side admin merge guard', () => {
     const { p, calls } = setup({ rollup: 'FAILURE', contexts: [run('CANCELLED'), run('SUCCESS')] });
     expect((await p.adminMerge(ref)).ok).toBe(true);
     expect(calls).toHaveLength(1);
+  });
+
+  it('pages through every check when a failing rollup was cut off at 50', async () => {
+    const run = (name: string, conclusion: string) => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion });
+    const { p, calls, pageCalls } = setup({
+      rollup: 'FAILURE',
+      truncated: true,
+      contexts: [run('build', 'CANCELLED')],
+      pages: [[run('build', 'CANCELLED'), run('lint', 'CANCELLED')], [run('build', 'SUCCESS'), run('lint', 'SUCCESS')]],
+    });
+    expect((await p.adminMerge(ref)).ok).toBe(true);
+    expect(pageCalls).toEqual([null, '1']);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('keeps a cut-off failing rollup when a later page holds a real failure', async () => {
+    const run = (name: string, conclusion: string) => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion });
+    const { p, calls } = setup({
+      rollup: 'FAILURE',
+      truncated: true,
+      pages: [[run('build', 'CANCELLED'), run('build', 'SUCCESS')], [run('test', 'FAILURE')]],
+    });
+    expect((await p.adminMerge(ref)).ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('does not page a passing rollup', async () => {
+    const { p, pageCalls } = setup({ truncated: true });
+    expect((await p.adminMerge(ref)).ok).toBe(true);
+    expect(pageCalls).toEqual([]);
   });
 
   it('uses a merge method the repository allows', async () => {
