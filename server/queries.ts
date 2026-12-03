@@ -117,13 +117,14 @@ query MergeState($owner: String!, $name: String!, $number: Int!) {
   }
 }`;
 
-/** Only what moves without the PR's updatedAt. Refreshes the open PR's live checks and merge state. */
+/** Only what moves without the PR's updatedAt: live checks, merge state and which review threads are resolved. */
 export const CHECKS_QUERY = `
 query Checks($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     viewerPermission
     pullRequest(number: $number) {
       viewerCanMergeAsAdmin mergeStateStatus mergeable reviewDecision
+      reviewThreads(last: 50) { totalCount nodes { id isResolved } }
       commits(last: 1) {
         nodes { commit { statusCheckRollup { state contexts(first: 50) { pageInfo { hasNextPage } nodes {
           __typename

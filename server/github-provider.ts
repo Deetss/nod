@@ -311,6 +311,15 @@ function threadCountsOf(
   return { reviewThreadTotal: t.totalCount, unresolvedThreads: t.nodes.filter((n) => !n.isResolved).length };
 }
 
+/** True when GitHub's resolved state per review thread differs from the cached detail's. */
+export function threadsDrifted(cached: PrDetail, live: RawChecks['reviewThreads']): boolean {
+  if (!live) return false;
+  if (live.totalCount !== undefined && live.totalCount !== cached.reviewThreadTotal) return true;
+  const was = new Map<string, boolean>();
+  for (const item of cached.thread ?? []) if (item.kind === 'thread' && item.threadId) was.set(item.threadId, item.resolved);
+  return live.nodes.some((n) => n.id !== undefined && was.has(n.id) && was.get(n.id) !== n.isResolved);
+}
+
 /** The head commit's author and committer, as GitHub logins (null when the email has no account). */
 interface RawHeadCommit {
   author?: { user: { login: string } | null } | null;
@@ -327,6 +336,7 @@ type RawChecks = Pick<
   RawMergeState,
   'viewerCanMergeAsAdmin' | 'mergeStateStatus' | 'mergeable' | 'reviewDecision' | 'commits'
 > & {
+  reviewThreads?: { totalCount?: number; nodes: { id?: string; isResolved: boolean }[] };
   viewerPermission?: string;
 };
 
@@ -989,6 +999,8 @@ export class GithubProvider implements Provider {
           if (opts.quick) return { ...entry.detail, summary, checksCached: true, rate: this.rate() };
           // Checks and merge state move without the PR's updatedAt, so they are never cached.
           const fresh = await this.liveChecks(ref);
+          // Resolving a thread does not bump updatedAt, so a cached detail can hold stale thread state.
+          if (threadsDrifted(entry.detail, fresh.reviewThreads)) return this.fetchDetail(ref, prKey);
           const rollup = fresh.commits.nodes[0]?.commit.statusCheckRollup;
           return {
             ...entry.detail,
