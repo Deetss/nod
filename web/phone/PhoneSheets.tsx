@@ -205,6 +205,7 @@ export function PhoneSheets({ sheets, prs, issues, viewer, projectStatus, writes
     ownPr: access.ownPr,
     isAdmin: access.admin !== 'hidden',
     adminReady: access.admin === 'ready' && adminKnown,
+    ...(access.blocker ? { adminBlocker: access.blocker } : {}),
     draft: access.draft,
     // Dispatch starts from an issue; the server reports whether Orca has its repo.
     orcaAvailable: !!issue && repoInOrca(orca.data, issue.repo),

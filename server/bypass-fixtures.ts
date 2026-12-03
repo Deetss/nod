@@ -2,14 +2,18 @@ import type { CheckItem, DiffFile, PrDetail, PrThreadItem } from '../shared/type
 import { file, FIXTURE_VIEWER, hunk } from './fixture-data';
 import type { PrRef } from './provider';
 
-/** Synthetic Merge (bypass) PRs: 372 passes the gate, 373 has a failing check, 374 has no ruleset bypass. */
+/**
+ * Synthetic Merge (bypass) PRs: 372 passes the gate, 373 has a failing check, 374 has no ruleset
+ * bypass, and 375 has cancelled runs that passing reruns superseded, so its rollup reads FAILURE.
+ */
 export const BYPASS_REPO = 'acme-co/orders-api';
 export const BYPASS_PR = 372;
 const FAILING_PR = 373;
 const NO_RULESET_PR = 374;
+const SUPERSEDED_PR = 375;
 
 export const isBypassFixture = (ref: PrRef): boolean =>
-  ref.repo === BYPASS_REPO && ref.number >= BYPASS_PR && ref.number <= NO_RULESET_PR;
+  ref.repo === BYPASS_REPO && ref.number >= BYPASS_PR && ref.number <= SUPERSEDED_PR;
 
 const BODY =
   'Adds POST /orders/:id/refunds. Amount must be a positive integer in cents; the service rejects a refund larger than the captured total.\n\nTests cover the 422 path and a full refund.';
@@ -19,11 +23,14 @@ const BODY_HTML =
 const CHECK_NAMES = ['build', 'test', 'lint', 'typecheck', 'openapi', 'e2e'];
 
 function checksFor(n: number): CheckItem[] {
-  return CHECK_NAMES.map((name) => ({
+  const checks: CheckItem[] = CHECK_NAMES.map((name) => ({
     name,
     status: n === FAILING_PR && name === 'test' ? 'fail' : 'pass',
     duration: '1m 04s',
   }));
+  if (n !== SUPERSEDED_PR) return checks;
+  const cancelled = ['build', 'test', 'lint'].map((name): CheckItem => ({ name, status: 'cancelled', duration: '12s' }));
+  return [...cancelled, ...checks];
 }
 
 function resolvedThread(i: number, path: string, line: number, body: string): PrThreadItem {
@@ -64,6 +71,7 @@ export function bypassFixtureDetail(
     mergeAllowed: { squash: true, merge: true, rebase: false },
     deleteBranchOnMerge: false,
     rulesetBypass: ref.number !== NO_RULESET_PR,
+    ...(ref.number === SUPERSEDED_PR ? { viewerCanMergeAsAdmin: true } : {}),
     requiredApprovals: 1,
     thread: THREADS,
     reviewLine: `${FIXTURE_VIEWER}: no review yet`,

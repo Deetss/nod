@@ -1,4 +1,5 @@
 import { isConflicting } from '../shared/conflicts';
+import { settleCi } from '../shared/pr-actions';
 import { fullRepo } from '../shared/repo-name';
 import type { CheckItem, CiState, PrSummary } from '../shared/types';
 
@@ -132,6 +133,17 @@ export interface RawContext {
   state?: string;
   detailsUrl?: string | null;
   targetUrl?: string | null;
+}
+
+export interface RawRollup {
+  state: string;
+  contexts: { pageInfo?: { hasNextPage: boolean }; nodes: RawContext[] };
+}
+
+/** GitHub's rollup, corrected for cancelled runs that a passing rerun superseded. */
+export function ciOf(rollup: RawRollup | null | undefined): CiState {
+  const checks = (rollup?.contexts.nodes ?? []).map(toCheck);
+  return settleCi(ciFromRollup(rollup?.state), checks, rollup?.contexts.pageInfo?.hasNextPage === true);
 }
 
 function duration(start?: string | null, end?: string | null): string {

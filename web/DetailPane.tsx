@@ -108,15 +108,16 @@ interface ActionBarProps {
   onAction: (kind: ActionKind) => void;
 }
 
-/** Danger-styled Admin merge. Reads "waiting for checks" until every check passed, and "Draft" until the PR is ready. */
+/** Danger-styled Admin merge. Disabled, it names what blocks it: checks, conflicts, a draft, or no bypass rights. */
 export function AdminMergeBtn({ disabled, access, onAction }: Omit<ActionBarProps, 'detail'>) {
   if (access.admin === 'hidden') return null;
-  const waiting = access.admin === 'waiting';
+  const ready = access.admin === 'ready';
   const draft = access.admin === 'draft';
-  const label = draft ? DRAFT_HINT : waiting ? 'Admin merge: waiting for checks' : 'Admin merge';
-  const title = draft ? DRAFT_HINT : waiting ? 'Every check must pass first' : 'Bypasses required review';
+  const blocker = access.blocker ?? 'waiting for checks';
+  const label = draft ? DRAFT_HINT : ready ? 'Admin merge' : `Admin merge: ${blocker}`;
+  const title = draft ? DRAFT_HINT : ready ? 'Bypasses required review' : (access.blockerTitle ?? blocker);
   return (
-    <Btn className="btn-danger" keyHint="M" disabled={disabled || waiting || draft} title={title} onClick={() => onAction('admin')}>
+    <Btn className="btn-danger" keyHint="M" disabled={disabled || !ready} title={title} onClick={() => onAction('admin')}>
       {label}
     </Btn>
   );

@@ -15,6 +15,8 @@ interface Over {
   draft?: boolean;
   mergeable?: string;
   headLogins?: string[];
+  contexts?: unknown[];
+  squashAllowed?: boolean;
 }
 
 function setup(over: Over = {}) {
@@ -26,6 +28,9 @@ function setup(over: Over = {}) {
       viewer: { login: o.viewer },
       repository: {
         viewerPermission: o.permission,
+        squashMergeAllowed: o.squashAllowed,
+        mergeCommitAllowed: true,
+        rebaseMergeAllowed: false,
         pullRequest: {
           title: 'fix: x',
           id: 'PR_7',
@@ -42,7 +47,7 @@ function setup(over: Over = {}) {
                 commit: {
                   author: { user: o.headLogins[0] ? { login: o.headLogins[0] } : null },
                   committer: { user: null },
-                  statusCheckRollup: o.rollup ? { state: o.rollup, contexts: { nodes: [] } } : null,
+                  statusCheckRollup: o.rollup ? { state: o.rollup, contexts: { nodes: o.contexts ?? [] } } : null,
                 },
               },
             ],
@@ -172,5 +177,19 @@ describe('server-side admin merge guard', () => {
     expect(res.ok).toBe(false);
     expect(res.message).toContain('Conflicts with the base branch');
     expect(calls).toHaveLength(0);
+  });
+
+  it('merges when the rollup fails only on cancelled runs a rerun superseded', async () => {
+    const run = (conclusion: string) => ({ __typename: 'CheckRun', name: 'build', status: 'COMPLETED', conclusion });
+    const { p, calls } = setup({ rollup: 'FAILURE', contexts: [run('CANCELLED'), run('SUCCESS')] });
+    expect((await p.adminMerge(ref)).ok).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('uses a merge method the repository allows', async () => {
+    const { p, calls } = setup({ squashAllowed: false });
+    expect((await p.adminMerge(ref)).ok).toBe(true);
+    expect(calls[0]).toContain('--merge');
+    expect(calls[0]).not.toContain('--squash');
   });
 });

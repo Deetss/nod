@@ -9,6 +9,8 @@ import { bot, projectStatuses, statusOption } from '../org-settings';
 import { repoLabel } from '../repo-label';
 import type { PhoneBotState } from './bot-check-phone';
 
+const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 export { OWN_PR_HINT };
 
 export type StatusActionId = `status:${ProjectStatus}`;
@@ -55,6 +57,8 @@ export interface ActionContext {
   isAdmin: boolean;
   /** Every check passed and the PR is not a draft, so Admin merge may run. */
   adminReady: boolean;
+  /** What keeps Admin merge disabled, such as "conflicts". */
+  adminBlocker?: string;
   /** The PR is a draft, so GitHub refuses to merge it. */
   draft?: boolean;
   orcaAvailable: boolean;
@@ -164,7 +168,7 @@ function prItems(ctx: ActionContext): ActionItem[] {
       id: 'admin-merge',
       label: 'Admin merge',
       sub: 'Bypasses required review',
-      disabled: ctx.adminReady ? undefined : ctx.draft ? DRAFT_HINT : 'Waiting for checks',
+      disabled: ctx.adminReady ? undefined : ctx.draft ? DRAFT_HINT : sentence(ctx.adminBlocker ?? 'waiting for checks'),
       confirm: true,
     });
   }
