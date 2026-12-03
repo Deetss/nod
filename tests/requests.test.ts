@@ -114,6 +114,7 @@ function fakeClient() {
     viewerCanMergeAsAdmin: false,
     mergeStateStatus: 'CLEAN',
     reviewDecision: null as string | null,
+    reviewThreads: undefined as { totalCount: number; nodes: { id: string; isResolved: boolean }[] } | undefined,
     commits: { nodes: [] as unknown[] },
   };
   let teams: string[] | Error = ['platform'];
@@ -179,6 +180,9 @@ function fakeClient() {
     setTeams: (t: string[] | Error) => (teams = t),
     setList: (l: ReturnType<typeof raw>[]) => (list = l),
     setDetail: (d: ReturnType<typeof detailPr>) => (detail = d),
+    setLiveThreads: (nodes: { id: string; isResolved: boolean }[]) => {
+      mergeState = { ...mergeState, reviewThreads: { totalCount: nodes.length, nodes } };
+    },
     setRollup: (state: string, contexts: unknown[] = [], hasNextPage = false) => {
       mergeState = {
         ...mergeState,
@@ -248,6 +252,31 @@ describe('cache keying by head SHA', () => {
     const live = await p.detail(ref);
     expect(f.calls.merge).toBe(merge + 1);
     expect(live.checksCached).toBeUndefined();
+  });
+
+  it('refetches a cached detail when a thread resolves without moving updatedAt', async () => {
+    const thread = (isResolved: boolean) => ({
+      id: 'T1',
+      isResolved,
+      path: 'config.yaml',
+      line: 1,
+      comments: { nodes: [{ id: 'C1', author: { login: 'bot' }, bodyHTML: '<p>x</p>', createdAt: '2026-11-06T10:01:00Z' }] },
+    });
+    const withThread = (isResolved: boolean) =>
+      ({ ...detailPr(), reviewThreads: { totalCount: 1, nodes: [thread(isResolved)] } }) as unknown as ReturnType<typeof detailPr>;
+    const f = fakeClient();
+    const { p } = provider(f);
+    f.setDetail(withThread(false));
+    f.setLiveThreads([{ id: 'T1', isResolved: false }]);
+    await p.inbox(undefined, 'full');
+    expect((await p.detail(ref)).unresolvedThreads).toBe(1);
+    expect(f.calls.detail).toBe(1);
+
+    f.setDetail(withThread(true));
+    f.setLiveThreads([{ id: 'T1', isResolved: true }]);
+    const after = await p.detail(ref);
+    expect(f.calls.detail).toBe(2);
+    expect(after.unresolvedThreads).toBe(0);
   });
 
   it('refetches when the list shows a new head and updatedAt', async () => {
