@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../server/app';
 import { DeviceStore } from '../server/devices';
 import { FixtureProvider } from '../server/fixture-provider';
-import { exitRestarter, type Restarter } from '../server/restart';
+import { exitRestarter, supervisedRestarter, underSystemd, type Restarter } from '../server/restart';
 import type { PhoneAccess } from '../server/security';
 import { DEFAULT_SETTINGS } from '../shared/settings';
 import { RESTART_EXIT_CODE, type SettingsSaveResult } from '../shared/settings-save';
@@ -146,6 +146,26 @@ describe('GET /api/settings/saved', () => {
     expect(await read()).toBe(false);
     await put(VALID);
     expect(await read()).toBe(true);
+  });
+});
+
+describe('supervisedRestarter', () => {
+  it('quits without starting a copy of its own, so systemd is the only one to restart it', () => {
+    vi.useFakeTimers();
+    const quit = vi.fn();
+    const r = supervisedRestarter(quit);
+    expect(r.mode).toBe('relaunch');
+    r.run();
+    expect(quit).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(quit).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  it('knows systemd by INVOCATION_ID', () => {
+    expect(underSystemd({ INVOCATION_ID: 'abc' })).toBe(true);
+    expect(underSystemd({ INVOCATION_ID: '' })).toBe(false);
+    expect(underSystemd({})).toBe(false);
   });
 });
 

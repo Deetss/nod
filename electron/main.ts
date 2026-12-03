@@ -30,7 +30,7 @@ import { appEnv } from '../server/env';
 import { migrateLegacyDirs } from '../server/migrate';
 import { consoleSink } from '../server/request-log';
 import { loadSettings } from '../server/settings';
-import { appImageRelaunch, relaunchRestarter } from '../server/restart';
+import { appImageRelaunch, relaunchRestarter, supervisedRestarter, underSystemd } from '../server/restart';
 import { loadOrCreateSessionToken } from '../server/session-token';
 import { attachOrStart, startupLines } from '../server/service';
 import { cliArgs, cliCommand, runCli, type CliCommand } from '../server/cli';
@@ -193,7 +193,7 @@ async function startServer(): Promise<string> {
     pairing: FIXTURES ? new PairingCodes() : await PairingCodes.open(),
     settings: orgSettings,
     settingsPath: userFile('app-settings.json'),
-    restart: relaunchRestarter(relaunch, quit),
+    restart: SERVICE && underSystemd() ? supervisedRestarter(quit) : relaunchRestarter(relaunch, quit),
     updates: { check: () => updater?.check() ?? Promise.resolve({ state: 'unsupported' }) },
     assetLinks,
     vapidPublicKey: vapid?.publicKey,

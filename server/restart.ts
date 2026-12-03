@@ -42,6 +42,18 @@ export function appImageRelaunch(appImage: string, argv: readonly string[], pid:
   return { command: '/bin/sh', args: ['-c', script, String(pid), appImage, ...argv.slice(1)] };
 }
 
+/**
+ * The service under systemd: quit, and `Restart=always` starts it again. Relaunching itself as
+ * well would start a second copy outside the unit, which takes the port and leaves the unit
+ * failing on EADDRINUSE until that copy dies.
+ */
+export function supervisedRestarter(quit: () => void): Restarter {
+  return { mode: 'relaunch', run: () => setTimeout(quit, FLUSH_MS).unref() };
+}
+
+/** systemd sets `INVOCATION_ID` for every process a unit starts. */
+export const underSystemd = (env: NodeJS.ProcessEnv = process.env): boolean => (env.INVOCATION_ID ?? '') !== '';
+
 /** The Electron app: relaunch the same command line, then quit this instance. */
 export function relaunchRestarter(relaunch: () => void, quit: () => void): Restarter {
   return {
