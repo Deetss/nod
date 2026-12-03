@@ -20,7 +20,6 @@ import { GithubConnection, isProjectScopeError } from './connection';
 import { parsePatch } from '../shared/patch';
 import { repoName, repoOwner } from '../shared/repo-name';
 import {
-  adminMergeArgs,
   adminMergeState,
   bypassDoneMessage,
   bypassFields,
@@ -65,13 +64,13 @@ import type { NumberHit } from '../shared/number-query';
 import { lookupNumber } from './number-lookup';
 import {
   canAdminMerge,
-  ciFromRollup,
+  ciOf,
   reviewSummary,
   reviewCounts,
   toCheck,
   toSummary,
-  type RawContext,
   type RawPr,
+  type RawRollup,
 } from './github-map';
 import {
   applyDelta,
@@ -264,11 +263,6 @@ interface RawDetailPr extends RawPr, RawPrThread {
   checkCommit: {
     nodes: { commit: { statusCheckRollup: RawRollup | null } }[];
   };
-}
-
-interface RawRollup {
-  state: string;
-  contexts: { pageInfo?: { hasNextPage: boolean }; nodes: RawContext[] };
 }
 
 interface RawMergeState {
@@ -976,7 +970,7 @@ export class GithubProvider implements Provider {
           const rollup = fresh.commits.nodes[0]?.commit.statusCheckRollup;
           return {
             ...entry.detail,
-            summary: { ...summary, ci: ciFromRollup(rollup?.state) },
+            summary: { ...summary, ci: ciOf(rollup) },
             checks: (rollup?.contexts.nodes ?? []).map(toCheck),
             checksTruncated: rollup?.contexts.pageInfo?.hasNextPage === true,
             viewerCanMergeAsAdmin: canAdminMerge(fresh.viewerCanMergeAsAdmin, fresh.viewerPermission),
@@ -1086,7 +1080,8 @@ export class GithubProvider implements Provider {
 
     const rollup = pr.checkCommit.nodes[0]?.commit.statusCheckRollup;
     const contexts = rollup?.contexts.nodes ?? [];
-    const summary = (await this.seen.annotate([toSummary(pr)]))[0] ?? toSummary(pr);
+    const listed = { ...toSummary(pr), ci: ciOf(rollup) };
+    const summary = (await this.seen.annotate([listed]))[0] ?? listed;
     return {
       summary,
       body: pr.body,
@@ -1463,7 +1458,7 @@ export class GithubProvider implements Provider {
   /** The server enforces the same rule as the UI; the typed confirmation is not a guard. */
   async adminMerge(ref: PrRef): Promise<ActionResult> {
     try {
-      const { viewer, pr, viewerPermission } = await this.mergeState(ref);
+      const { viewer, pr, viewerPermission, repo } = await this.mergeState(ref);
       const author = pr.author?.login ?? '';
       const headLogins = headCommitLogins(pr.commits);
       if (pr.state !== 'OPEN') return { ok: false, message: 'Admin merge refused: the PR is not open' };
@@ -1475,7 +1470,7 @@ export class GithubProvider implements Provider {
       }
       if (pr.isDraft === true) return { ok: false, message: `Admin merge refused. ${DRAFT_HINT}` };
       if (pr.mergeable === 'CONFLICTING') return { ok: false, message: `Admin merge refused. ${CONFLICT_HINT}` };
-      const ci = ciFromRollup(pr.commits.nodes[0]?.commit.statusCheckRollup?.state);
+      const ci = ciOf(pr.commits.nodes[0]?.commit.statusCheckRollup);
       const state = adminMergeState({
         author,
         viewer,
@@ -1483,12 +1478,15 @@ export class GithubProvider implements Provider {
         ci,
         isDraft: false,
         headCommitLogins: headLogins,
+        mergeable: pr.mergeable,
       });
       if (state !== 'ready') {
         return { ok: false, message: 'Admin merge refused: every check must pass first' };
       }
-      const refs = { title: pr.title, base: pr.baseRefName, head: pr.headRefName };
-      await this.gh(adminMergeArgs(ref.repo, ref.number, refs, this.settings));
+      const preferred = mergeMethodFor(pr.title, pr.baseRefName, pr.headRefName, this.settings);
+      const method = bypassMethodFor(preferred, mergeSettingsOf(repo).mergeAllowed);
+      if (!method) return { ok: false, message: `Admin merge refused: ${NO_METHOD}` };
+      await this.gh(bypassMergeArgs(ref.repo, ref.number, methodFlags(method)));
       await this.store.invalidate(keyOf(ref));
       this.follow(ref);
       this.setFollow(ref, 'merging');
@@ -1508,7 +1506,7 @@ export class GithubProvider implements Provider {
       const input = {
         author: pr.author?.login ?? '',
         viewer,
-        ci: ciFromRollup(pr.commits.nodes[0]?.commit.statusCheckRollup?.state),
+        ci: ciOf(pr.commits.nodes[0]?.commit.statusCheckRollup),
         isDraft: pr.isDraft === true,
         state: pr.state,
         mergeable: pr.mergeable,

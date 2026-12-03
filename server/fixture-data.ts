@@ -85,7 +85,9 @@ const MINE: PrSeed[] = [
   { repo: 'acme-co/acme-web', number: 1343, title: 'feat: release staging to main (2026-11-06)', author: FIXTURE_VIEWER, ageH: 5, add: 1284, del: 312, files: 38, ci: 'running', review: 'no reviews yet', seen: 'new', comments: 2, conflicting: true },
   { repo: 'acme-co/acme-api', number: 307, title: 'feat: release staging to main (2026-11-06)', author: FIXTURE_VIEWER, ageH: 5, add: 96, del: 14, files: 11, ci: 'pass', review: '1 approval', seen: 'seen', comments: 1 },
   { repo: 'acme-co/acme-web', number: 1352, title: 'feat: color sheet print layout', author: FIXTURE_VIEWER, ageH: 3, add: 214, del: 38, files: 9, ci: 'pass', review: 'no reviews yet', seen: 'seen', draft: true },
-  // Merge (bypass): 372 passes the gate; 373 has a failing check; 374 has no ruleset bypass.
+  // Merge (bypass): 372 passes the gate; 373 has a failing check; 374 has no ruleset bypass;
+  // 375's rollup reads FAILURE only because of cancelled runs that passing reruns superseded.
+  { repo: 'acme-co/orders-api', number: 375, title: 'feat: export refunds as CSV', author: FIXTURE_VIEWER, ageH: 2, add: 21, del: 0, files: 2, ci: 'fail', review: 'review required', seen: 'seen' },
   { repo: 'acme-co/orders-api', number: 372, title: 'feat: add refund endpoint', author: FIXTURE_VIEWER, ageH: 3, add: 21, del: 0, files: 2, ci: 'pass', review: 'review required', seen: 'seen', comments: 3 },
   { repo: 'acme-co/orders-api', number: 373, title: 'feat: retry refund webhooks', author: FIXTURE_VIEWER, ageH: 4, add: 21, del: 0, files: 2, ci: 'fail', review: 'review required', seen: 'seen' },
   { repo: 'acme-co/orders-api', number: 374, title: 'docs: describe the refund limits', author: FIXTURE_VIEWER, ageH: 6, add: 21, del: 0, files: 2, ci: 'pass', review: 'review required', seen: 'seen' },

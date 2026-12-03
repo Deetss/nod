@@ -26,6 +26,7 @@ import type { UploadResult, UploadType } from '../shared/image-upload';
 import type { NumberHit } from '../shared/number-query';
 import {
   adminMergeArgs,
+  settleCi,
   bypassDoneMessage,
   bypassFields,
   bypassMergeArgs,
@@ -333,14 +334,16 @@ export class FixtureProvider implements Provider {
       rate: this.rate(state === 'ratelimit' ? 0 : 4812),
     };
     if (isBypassFixture(ref)) {
+      const extra = bypassFixtureDetail(ref);
       return {
         ...common,
+        summary: { ...summary, ci: settleCi(summary.ci, extra.checks, false) },
         commits: [
           { sha: summary.headSha.slice(0, 7), message: 'update', isNew: false, lastReviewed: false, url: commitUrl(ref.repo, summary.headSha) },
         ],
         commitTotal: 1,
         newCommits: 0,
-        ...bypassFixtureDetail(ref),
+        ...extra,
       };
     }
     if (this.isLive(ref, state)) {

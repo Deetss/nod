@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, type Settings } from './settings';
 import {
   mergeMethodFor,
   type AnyMergeMethod,
+  type CheckItem,
   type CiState,
   type MergeAllowed,
   type MergeMethod,
@@ -17,15 +18,20 @@ export const CONFLICT_HINT = 'Conflicts with the base branch: rebase first';
 export const AUTO_MERGE_ON = 'Auto-merge is on';
 
 /**
- * `waiting` shows the button disabled as "waiting for checks"; `draft` shows it disabled
- * until the PR is marked ready; `hidden` shows nothing.
+ * `waiting` shows the button disabled with its blocker; `draft` shows it disabled until the PR
+ * is marked ready; `denied` shows it disabled because only the review blocks and the viewer
+ * cannot skip it; `hidden` shows nothing.
  */
-export type AdminMergeState = 'hidden' | 'waiting' | 'draft' | 'ready';
+export type AdminMergeState = 'hidden' | 'waiting' | 'draft' | 'denied' | 'ready';
 
 export interface ReviewAccess {
   /** The viewer opened the PR. GitHub refuses their approvals and change requests. */
   ownPr: boolean;
   admin: AdminMergeState;
+  /** What keeps Admin merge disabled, such as "waiting for checks". Set for `waiting` and `denied`. */
+  blocker?: string;
+  /** The disabled button's tooltip. */
+  blockerTitle?: string;
   /** The PR is a draft, so GitHub refuses to merge it. */
   draft: boolean;
   /** Merge (bypass) shows. Admin merge is then hidden. */
@@ -50,17 +56,59 @@ export interface AdminInput {
   isDraft?: boolean;
   /** GitHub logins on the head commit's author and committer. Empty when unknown. */
   headCommitLogins?: string[];
+  mergeable?: string;
 }
 
 /**
  * Admin merge is for a viewer who can admin merge and either opened the PR or pushed its head
- * commit (GitHub then does not count their approval). It enables once the PR is ready and every check passed.
+ * commit (GitHub then does not count their approval). It enables once the PR is ready, has no
+ * conflicts, and every check passed.
  */
 export function adminMergeState(d: AdminInput): AdminMergeState {
   const pushed = (d.headCommitLogins ?? []).some((l) => sameLogin(l, d.viewer));
   if (!(isOwnPr(d.author, d.viewer) || pushed) || d.viewerCanMergeAsAdmin !== true) return 'hidden';
   if (d.isDraft === true) return 'draft';
-  return d.ci === 'pass' ? 'ready' : 'waiting';
+  return d.ci === 'pass' && d.mergeable !== 'CONFLICTING' ? 'ready' : 'waiting';
+}
+
+/** The first thing that keeps a non-draft PR from merging, as the button's suffix. */
+export function mergeBlocker(d: Pick<AdminInput, 'ci' | 'mergeable'>): { blocker: string; title: string } | undefined {
+  if (d.mergeable === 'CONFLICTING') return { blocker: 'conflicts', title: CONFLICT_HINT };
+  if (d.ci === 'fail') return { blocker: 'checks failing', title: 'Every check must pass first' };
+  if (d.ci !== 'pass') return { blocker: 'waiting for checks', title: 'Every check must pass first' };
+  return undefined;
+}
+
+export const approvalsNeeded = (d: { approvals?: number; requiredApprovals?: number }): number =>
+  Math.max(Math.max(d.requiredApprovals ?? 1, 1) - (d.approvals ?? 0), 1);
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export const NO_BYPASS_BLOCKER = 'no bypass rights';
+
+export const noBypassTitle = (needed: number): string =>
+  `Needs ${plural(needed, 'approval')}, and no ruleset or branch protection lets you skip review`;
+
+/**
+ * The CI state of a check list. GitHub's rollup counts a cancelled run
+ * even after a rerun of the same check passed (a superseded workflow run), so a cancelled run
+ * with a same-named sibling that was not cancelled drops out.
+ */
+export function ciFromChecks(checks: readonly Pick<CheckItem, 'name' | 'status'>[]): CiState {
+  const live = new Set(checks.filter((c) => c.status !== 'cancelled').map((c) => c.name));
+  const kept = checks.filter((c) => c.status !== 'cancelled' || !live.has(c.name));
+  if (kept.some((c) => c.status === 'fail' || c.status === 'cancelled')) return 'fail';
+  if (kept.some((c) => c.status === 'running' || c.status === 'queued')) return 'running';
+  return 'pass';
+}
+
+/**
+ * GitHub's rollup, corrected for superseded cancelled runs. Only a failing rollup is re-read,
+ * and only when every check came back, so a hidden failure can never turn it green.
+ */
+export function settleCi(rollup: CiState, checks: readonly Pick<CheckItem, 'name' | 'status'>[], truncated: boolean): CiState {
+  if (rollup !== 'fail' || truncated || checks.length === 0) return rollup;
+  return ciFromChecks(checks);
 }
 
 /** What Merge (bypass) reads beyond the Admin merge fields. */
@@ -73,6 +121,9 @@ export interface BypassFields {
   /** Every review thread was fetched (at most 50), so `unresolvedThreads` is the whole count. */
   threadsComplete: boolean;
   rulesetBypass: boolean;
+  approvals?: number;
+  /** The highest approval count a ruleset requires. Known only once the rulesets were asked. */
+  requiredApprovals?: number;
 }
 
 export type BypassInput = AdminInput & BypassFields;
@@ -113,23 +164,32 @@ export function bypassFields(d: PrDetail): BypassFields {
     unresolvedThreads: d.unresolvedThreads ?? 0,
     threadsComplete: total !== undefined && total <= THREAD_LIMIT,
     rulesetBypass: d.rulesetBypass === true,
+    ...(d.approvals !== undefined ? { approvals: d.approvals } : {}),
+    ...(d.requiredApprovals !== undefined ? { requiredApprovals: d.requiredApprovals } : {}),
   };
 }
 
 export function reviewAccess(d: AdminInput & Partial<BypassFields>): ReviewAccess {
-  const bypass = canBypassMerge({
+  const input: BypassInput = {
     ...d,
     state: d.state ?? '',
     unresolvedThreads: d.unresolvedThreads ?? 0,
     threadsComplete: d.threadsComplete === true,
     rulesetBypass: d.rulesetBypass === true,
-  });
-  return {
-    ownPr: isOwnPr(d.author, d.viewer),
-    admin: bypass ? 'hidden' : adminMergeState(d),
-    draft: d.isDraft === true,
-    bypass,
   };
+  const bypass = canBypassMerge(input);
+  const base = { ownPr: isOwnPr(d.author, d.viewer), draft: d.isDraft === true, bypass };
+  if (bypass) return { ...base, admin: 'hidden' };
+  const admin = adminMergeState(d);
+  if (admin === 'waiting') {
+    const b = mergeBlocker(d);
+    return b ? { ...base, admin, blocker: b.blocker, blockerTitle: b.title } : { ...base, admin };
+  }
+  // Every row but the bypass holds, so the server asked the rulesets and none lets the viewer skip review.
+  if (admin === 'hidden' && canBypassMerge({ ...input, rulesetBypass: true })) {
+    return { ...base, admin: 'denied', blocker: NO_BYPASS_BLOCKER, blockerTitle: noBypassTitle(approvalsNeeded(d)) };
+  }
+  return { ...base, admin };
 }
 
 export const NO_ACCESS: ReviewAccess = { ownPr: false, admin: 'hidden', draft: false, bypass: false };
