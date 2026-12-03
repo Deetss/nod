@@ -7,6 +7,7 @@ Org-specific values live in one JSON file, `app-settings.json`.
 - Every key is optional. A missing file means the defaults below.
 - An invalid file logs one line and falls back to the defaults.
 - Changes are written from the app and the server restarts. The page reloads onto the new values. Over the tailnet only an admin device may write them.
+- The service under systemd only exits after a save, and the unit's `Restart=always` starts it again. It never relaunches itself, since a copy started outside the unit would hold port 4477 and leave the unit failing on EADDRINUSE.
 
 
 | Key | Default | Meaning |
