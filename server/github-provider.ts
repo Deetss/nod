@@ -47,6 +47,7 @@ import {
   type DiffFile,
   type DiffMode,
   type FollowKind,
+  type CiState,
   type FollowState,
   type InboxData,
   type PrDetail,
@@ -69,6 +70,7 @@ import {
   reviewCounts,
   toCheck,
   toSummary,
+  type RawContext,
   type RawPr,
   type RawRollup,
 } from './github-map';
@@ -105,6 +107,7 @@ import type {
 import {
   deltaSearch,
   ALL_COMMITS_QUERY,
+  CHECK_CONTEXTS_QUERY,
   CHECKS_QUERY,
   DETAIL_QUERY,
   FOLLOW_QUERY,
@@ -329,6 +332,25 @@ type RawChecks = Pick<
 
 interface ChecksResponse {
   repository: { viewerPermission?: string; pullRequest: RawChecks | null } | null;
+}
+
+/** Pages of 100 checks read to settle a cut-off failing rollup. */
+const MAX_CHECK_PAGES = 5;
+
+interface CheckContextsResponse {
+  repository: {
+    pullRequest: {
+      commits: {
+        nodes: {
+          commit: {
+            statusCheckRollup: {
+              contexts: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: RawContext[] };
+            } | null;
+          };
+        }[];
+      };
+    } | null;
+  } | null;
 }
 
 interface MergeStateResponse {
@@ -970,7 +992,7 @@ export class GithubProvider implements Provider {
           const rollup = fresh.commits.nodes[0]?.commit.statusCheckRollup;
           return {
             ...entry.detail,
-            summary: { ...summary, ci: ciOf(rollup) },
+            summary: { ...summary, ci: await this.settledCi(ref, rollup) },
             checks: (rollup?.contexts.nodes ?? []).map(toCheck),
             checksTruncated: rollup?.contexts.pageInfo?.hasNextPage === true,
             viewerCanMergeAsAdmin: canAdminMerge(fresh.viewerCanMergeAsAdmin, fresh.viewerPermission),
@@ -1080,7 +1102,7 @@ export class GithubProvider implements Provider {
 
     const rollup = pr.checkCommit.nodes[0]?.commit.statusCheckRollup;
     const contexts = rollup?.contexts.nodes ?? [];
-    const listed = { ...toSummary(pr), ci: ciOf(rollup) };
+    const listed = { ...toSummary(pr), ci: await this.settledCi(ref, rollup) };
     const summary = (await this.seen.annotate([listed]))[0] ?? listed;
     return {
       summary,
@@ -1400,6 +1422,34 @@ export class GithubProvider implements Provider {
     return { ...pr, viewerPermission: data.repository?.viewerPermission };
   }
 
+  /**
+   * The rollup corrected for superseded runs. A failing rollup whose 50 checks were cut off
+   * pages through every check first, up to MAX_CHECK_PAGES; past that the rollup stands.
+   */
+  private async settledCi(ref: PrRef, rollup: RawRollup | null | undefined): Promise<CiState> {
+    if (rollup?.state !== 'FAILURE' || rollup.contexts.pageInfo?.hasNextPage !== true) return ciOf(rollup);
+    const nodes: RawContext[] = [];
+    let after: string | null = null;
+    try {
+      for (let page = 0; page < MAX_CHECK_PAGES; page++) {
+        const data: CheckContextsResponse = await this.client.graphql<CheckContextsResponse>(
+          CHECK_CONTEXTS_QUERY,
+          { owner: repoOwner(ref.repo), name: repoName(ref.repo), number: ref.number, after },
+          'CheckContexts',
+        );
+        const contexts = data.repository?.pullRequest?.commits?.nodes[0]?.commit.statusCheckRollup?.contexts;
+        if (!contexts?.pageInfo) return ciOf(rollup);
+        nodes.push(...contexts.nodes);
+        if (!contexts.pageInfo.hasNextPage) return ciOf({ state: rollup.state, contexts: { nodes } });
+        after = contexts.pageInfo.endCursor;
+      }
+    } catch (e) {
+      // The rollup's own answer still stands, so a failed page only loses the correction.
+      console.warn(`[checks] paging ${ref.repo}#${ref.number} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return ciOf(rollup);
+  }
+
   /** The last 100 commits, when the detail query's 30 do not reach the last review. */
   private async fetchCommits(ref: PrRef): Promise<RawDetailPr['allCommits']['nodes']> {
     const data = await this.client.graphql<{
@@ -1470,7 +1520,7 @@ export class GithubProvider implements Provider {
       }
       if (pr.isDraft === true) return { ok: false, message: `Admin merge refused. ${DRAFT_HINT}` };
       if (pr.mergeable === 'CONFLICTING') return { ok: false, message: `Admin merge refused. ${CONFLICT_HINT}` };
-      const ci = ciOf(pr.commits.nodes[0]?.commit.statusCheckRollup);
+      const ci = await this.settledCi(ref, pr.commits.nodes[0]?.commit.statusCheckRollup);
       const state = adminMergeState({
         author,
         viewer,
@@ -1506,7 +1556,7 @@ export class GithubProvider implements Provider {
       const input = {
         author: pr.author?.login ?? '',
         viewer,
-        ci: ciOf(pr.commits.nodes[0]?.commit.statusCheckRollup),
+        ci: await this.settledCi(ref, pr.commits.nodes[0]?.commit.statusCheckRollup),
         isDraft: pr.isDraft === true,
         state: pr.state,
         mergeable: pr.mergeable,

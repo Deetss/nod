@@ -7,7 +7,7 @@ import { ApiError, GithubClient, type Stored } from '../server/github-client';
 import { GithubProvider } from '../server/github-provider';
 import { detailKey, PrCache } from '../server/pr-cache';
 import { ISSUE_INBOX_QUERY, MENTION_QUERY } from '../server/issue-queries';
-import { CHECKS_QUERY, INBOX_QUERY, MERGE_STATE_QUERY, TEAMS_QUERY } from '../server/queries';
+import { CHECK_CONTEXTS_QUERY, CHECKS_QUERY, INBOX_QUERY, MERGE_STATE_QUERY, TEAMS_QUERY } from '../server/queries';
 import { ProjectConfig } from '../server/project-config';
 import { SeenStore } from '../server/seen';
 import { DEFAULT_SETTINGS } from '../shared/settings';
@@ -104,7 +104,7 @@ function detailPr(over: Record<string, unknown> = {}) {
 
 /** Fake client that counts calls by kind. */
 function fakeClient() {
-  const calls = { inbox: [] as string[], detail: 0, merge: 0, teams: 0, issues: 0, poll: 0, rest: [] as string[] };
+  const calls = { inbox: [] as string[], detail: 0, merge: 0, contexts: 0, teams: 0, issues: 0, poll: 0, rest: [] as string[] };
   let mergeState = {
     title: 'fix: thing',
     state: 'OPEN',
@@ -153,6 +153,13 @@ function fakeClient() {
         calls.teams += 1;
         if (teams instanceof Error) throw teams;
         return { organization: { teams: { nodes: teams.map((slug) => ({ slug })) } } };
+      }
+      if (query === CHECK_CONTEXTS_QUERY) {
+        calls.contexts += 1;
+        const head = mergeState.commits.nodes[0] as { commit?: { statusCheckRollup?: { contexts: { nodes: unknown[] } } } };
+        const nodes = head?.commit?.statusCheckRollup?.contexts.nodes ?? [];
+        const contexts = { pageInfo: { hasNextPage: false, endCursor: null }, nodes };
+        return { repository: { pullRequest: { commits: { nodes: [{ commit: { statusCheckRollup: { contexts } } }] } } } };
       }
       if (query === MERGE_STATE_QUERY || query === CHECKS_QUERY) {
         calls.merge += 1;
@@ -221,6 +228,8 @@ describe('cache keying by head SHA', () => {
     expect(second.summary.ci).toBe('fail');
     expect(second.checks.map((c) => c.status)).toEqual(['fail']);
     expect(second.checksTruncated).toBe(true);
+    // A cut-off failing rollup reads every check before it settles.
+    expect(f.calls.contexts).toBe(1);
   });
 
   it('answers a quick cache hit with no request and marks its checks cached', async () => {
