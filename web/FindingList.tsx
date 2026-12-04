@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { commentPlain, firstLine, type Finding } from '../shared/findings';
 import type { ThreadItem } from '../shared/fix-comments';
 import { DispatchAllDialog, type DispatchAllProps } from './DispatchAll';
-import { BulkDialog, FindingBanner, FindingBtn, SeverityBadge, StatusLine } from './FindingParts';
+import { BotPick, BulkDialog, FindingBanner, FindingBtn, SeverityBadge, StatusLine } from './FindingParts';
 import { setFindingFocus } from './finding-focus';
 import { Avatar } from './issues/parts';
 import { bot } from './org-settings';
@@ -10,6 +10,7 @@ import { PhoneDispatchAll } from './phone/PhoneDispatchAll';
 import { PrThreadRow } from './PrThread';
 import { TimelineList, useShown } from './Timeline';
 import { CheckIcon } from './ui';
+import { targetName } from '../shared/orca-bots';
 import { clock, type Cell, type FindingControls } from './useFindings';
 
 const fileLine = (t: ThreadItem): string => `${t.path}${t.line ? `:${t.line}` : ''}`;
@@ -64,7 +65,11 @@ function Statuses({ c, f, cell }: { c: FindingControls; f: Finding; cell: Cell }
       {cell.hand.s === 'failed' ? <StatusLine tone="err" retry={() => c.hand(f)} retryKey="b">{cell.hand.message}</StatusLine> : null}
       {cell.dispatch.s === 'failed' ? <StatusLine tone="err" retry={() => (cell.dispatch.s === 'failed' && cell.dispatch.all ? c.retryDispatchAll() : c.dispatch(f))} retryKey="s">{cell.dispatch.message}</StatusLine> : null}
       {handedAt !== undefined ? (
-        <StatusLine tone="wait">{`Handed to ${b.name} ${clock(handedAt)}, waiting for reply`}</StatusLine>
+        <StatusLine tone="wait">
+          {cell.hand.s === 'done' && cell.hand.note
+            ? `Handed to ${cell.hand.note} in Orca ${clock(handedAt)}`
+            : `Handed to ${b.name} ${clock(handedAt)}, waiting for reply`}
+        </StatusLine>
       ) : null}
       {cell.dispatch.s === 'done' ? (
         <StatusLine tone="ok">{`${cell.dispatch.worktree ? 'Dispatched to' : 'Sent to'} ${cell.dispatch.note ?? 'the session'}, confirmed ${clock(cell.dispatch.at)}`}</StatusLine>
@@ -95,6 +100,8 @@ function FindingCard({ c, f, phone }: CardProps & { f: Finding }) {
   const [more, setMore] = useState(false);
   const long = f.text.length > 280;
   const handed = cell.hand.s === 'done' || c.handState(t) !== undefined;
+  const to = c.targetOf(t.id);
+  const handLabel = handed ? 'Handed' : to ? `Hand to ${targetName(to.target, bot().name)}` : 'Hand to bot';
   return (
     <article className="finding" data-fcard={t.id} tabIndex={0} aria-label={`${f.severity} finding on ${fileLine(t)}`}>
       <div className="finding-head">
@@ -115,14 +122,26 @@ function FindingCard({ c, f, phone }: CardProps & { f: Finding }) {
       ) : null}
       <div className="finding-actions">
         {c.botOn ? (
-          <FindingBtn
-            label={handed ? 'Handed' : 'Hand to bot'}
-            cap="b"
-            spent={handed}
-            busy={cell.hand.s === 'busy'}
-            disabled={!c.writable || !t.threadId}
-            onClick={() => c.hand(f)}
-          />
+          <span className="finding-hand">
+            <FindingBtn
+              label={handLabel}
+              cap="b"
+              spent={handed}
+              busy={cell.hand.s === 'busy'}
+              disabled={!c.writable || !t.threadId}
+              title={to?.hint}
+              onClick={() => c.hand(f)}
+            />
+            {!handed && c.targets.length > 1 ? (
+              <BotPick
+                options={c.targets}
+                value={to?.key}
+                label={`Bot for ${fileLine(t)}`}
+                disabled={!c.writable || cell.hand.s === 'busy'}
+                onPick={(key) => c.pickTarget(t.id, key)}
+              />
+            ) : null}
+          </span>
         ) : null}
         {c.canDispatch ? (
           <FindingBtn
@@ -267,6 +286,7 @@ export function FindingList({ c, phone = false }: CardProps & { phone?: boolean 
         banner={banner}
         botOn={c.botOn}
         canHand={handable && c.writable}
+        handTo={c.defaultTarget ? targetName(c.defaultTarget.target, bot().name) : 'bot'}
         cap={phone ? undefined : 'H'}
         onHandAll={c.openBulk}
         canDispatch={c.canDispatchAll}
@@ -295,7 +315,18 @@ export function FindingList({ c, phone = false }: CardProps & { phone?: boolean 
         ) : null}
       </div>
       {c.bulk ? (
-        <BulkDialog rows={c.bulk.rows} busy={c.bulk.busy} phone={phone} onToggle={c.toggleBulk} onCancel={c.closeBulk} onConfirm={c.confirmBulk} />
+        <BulkDialog
+          rows={c.bulk.rows}
+          busy={c.bulk.busy}
+          target={c.bulk.target}
+          targets={c.targets}
+          botsError={c.botsError}
+          phone={phone}
+          onPick={c.pickBulkTarget}
+          onToggle={c.toggleBulk}
+          onCancel={c.closeBulk}
+          onConfirm={c.confirmBulk}
+        />
       ) : null}
       {c.dispatchAll ? <DispatchAll phone={phone} {...allProps(c, c.dispatchAll)} /> : null}
     </div>

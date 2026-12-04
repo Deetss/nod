@@ -454,6 +454,82 @@
   font: 400 12px/18px var(--fontStack-monospace);
 }
 
+/* Hand to: the button and a caret select joined into one control. */
+.finding-hand {
+  display: inline-flex;
+}
+
+.finding-hand:has(.finding-pick) > .finding-btn {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.finding-pick {
+  appearance: none;
+  width: 24px;
+  height: 28px;
+  margin-left: -1px;
+  padding: 0;
+  border: 1px solid var(--button-default-borderColor-rest, var(--borderColor-default));
+  border-radius: 0 6px 6px 0;
+  background: var(--button-default-bgColor-rest, var(--bgColor-muted)) no-repeat center / 10px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23888' d='M4.4 6h7.2L8 10.2z'/%3E%3C/svg%3E");
+  color: transparent;
+  cursor: pointer;
+}
+
+.finding-pick option,
+.finding-pick-wide option {
+  color: var(--fgColor-default);
+  background: var(--bgColor-default);
+}
+
+.finding-pick:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.finding-pick:focus-visible {
+  outline: 2px solid var(--focus-outlineColor);
+  outline-offset: -2px;
+}
+
+.finding-bulk-to {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.finding-bulk-to-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.finding-bulk-to-label {
+  flex: none;
+  font: 600 12px/18px var(--fontStack-system);
+}
+
+.finding-pick-wide {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+  background: var(--bgColor-default);
+  color: var(--fgColor-default);
+  font: 400 14px/20px var(--fontStack-system);
+}
+
+.finding-bulk-warn {
+  margin: 0;
+  color: var(--fgColor-danger);
+  font: 400 12px/18px var(--fontStack-system);
+}
+
 /* Phone: 44px targets, a 2 x 2 action grid, bottom-sheet confirm, no key caps. */
 .ph-thread .finding-card {
   border: 0;
@@ -505,6 +581,26 @@
 
 .ph-thread .finding-actions .finding-btn {
   justify-content: center;
+}
+
+.ph-thread .finding-hand > .finding-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.ph-thread .finding-hand:has(.finding-pick) > .finding-btn {
+  border-radius: var(--borderRadius-full) 0 0 var(--borderRadius-full);
+}
+
+.ph-thread .finding-pick {
+  width: 40px;
+  height: 44px;
+  border-radius: 0 var(--borderRadius-full) var(--borderRadius-full) 0;
+}
+
+.ph-thread .finding-pick-wide {
+  height: 44px;
+  font-size: 16px;
 }
 
 .ph-thread .finding-btn,

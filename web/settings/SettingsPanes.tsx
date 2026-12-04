@@ -196,8 +196,10 @@ function OrcaPane({ form, errors, patch, onEnter }: PaneProps) {
     <Pane title="Orca agents" caption="The agents Dispatch with Orca offers, in menu order. Lowercase ids, separated by commas.">
       <div className="settings-grid">
         <TextField path="orcaAgents" label="Agents" className="settings-wide" value={form.orcaAgents} errors={errors} onChange={(orcaAgents) => patch({ orcaAgents })} onEnter={onEnter} />
+        <TextField path="orcaBot" label="Default bot for Hand to bot" value={form.orcaBot} errors={errors} onChange={(orcaBot) => patch({ orcaBot })} onEnter={onEnter} />
       </div>
-      <PaneErrors errors={errors} roots={['orcaAgents']} />
+      <p className="settings-help">Leave empty to start on the first unpaused bot <code>orca-ide bot list</code> shows.</p>
+      <PaneErrors errors={errors} roots={['orcaAgents', 'orcaBot']} />
     </Pane>
   );
 }

@@ -36,3 +36,6 @@ export const reviewer = (): ReviewerSettings => current.reviewer;
 
 /** The configured name for one Status option. */
 export const statusOption = (key: keyof Settings['project']['options']): string => current.project.options[key];
+
+/** The Orca bot Hand to bot starts on, or empty for the first one Orca lists. */
+export const orcaBot = (): string => current.orcaBot;

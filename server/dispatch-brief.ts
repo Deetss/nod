@@ -20,13 +20,18 @@ export function briefLine(text: string, file: string): string {
   return `${head}${tail}`;
 }
 
-/** Writes the whole prompt to a new file (mode 600) after removing week-old ones, and returns the line to send. */
-export async function writeBrief(text: string, dir: string = dispatchDir(), now: number = Date.now()): Promise<string> {
+/** Writes text to a new file (mode 600) after removing week-old ones, and returns its path. */
+export async function writeBriefFile(text: string, dir: string = dispatchDir(), now: number = Date.now()): Promise<string> {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await prune(dir, now);
   const file = join(dir, `${new Date(now).toISOString().slice(0, 10)}-${randomBytes(4).toString('hex')}.md`);
   await writeFile(file, text.endsWith('\n') ? text : `${text}\n`, { mode: 0o600 });
-  return briefLine(text, file);
+  return file;
+}
+
+/** Writes the whole prompt to a file and returns the line to send. */
+export async function writeBrief(text: string, dir: string = dispatchDir(), now: number = Date.now()): Promise<string> {
+  return briefLine(text, await writeBriefFile(text, dir, now));
 }
 
 async function prune(dir: string, now: number): Promise<void> {

@@ -21,6 +21,7 @@ const CUSTOM = {
     options: { backlog: 'Icebox', ready: 'Next', inProgress: 'Doing', inReview: 'Checking', done: 'Shipped' },
   },
   orcaAgents: ['claude', 'aider'],
+  orcaBot: 'Keeper',
   bot: { enabled: true, name: 'Fixer', command: '/fixer', label: 'fixer', labelColor: 'aa00ff', login: 'fixer-app', marker: 'fixer' },
   reviewer: { login: 'github-actions', threadMarker: '<!-- reviewer -->' },
   push: { contact: 'mailto:ops@acme.example' },

@@ -94,9 +94,39 @@ export interface FakeSend {
   args: string[];
 }
 
+/** Synthetic `bot list --json`: three bots here, one paused, and one on a paired computer. */
+const FIXTURE_BOTS = {
+  ok: true,
+  result: {
+    bots: [
+      { name: 'Fixer', agent: 'claude', paused: false, specialty: 'You are Fixer: route code fixes to workers and check them.' },
+      { name: 'Keeper', agent: 'codex', paused: false, specialty: 'You are Keeper: triage issues, pull requests and reviews.' },
+      { name: 'Scout', agent: 'claude', paused: true, specialty: 'You are Scout: research tools and prior art.' },
+    ],
+    unreachable: [],
+    clients: [{ name: 'workstation', onClient: 'client-fixture-1', bots: [{ name: 'Lint', agent: 'claude', paused: false, specialty: 'You are Lint.' }] }],
+  },
+};
+
+/** `NOD_FIXTURE_BOTS=down`: the bot calls fail as if Orca were not running. */
+class OrcaFakeDown extends Error {
+  constructor() {
+    super('Orca is not running');
+  }
+}
+
+export interface FakeBotSend {
+  to: string;
+  subject: string;
+  bodyFile: string;
+  args: string[];
+}
+
 export class OrcaFake {
   /** Every `terminal send` the fake received. Memory only. */
   readonly sends: FakeSend[] = [];
+  /** Every `orchestration send` to a bot. */
+  readonly botSends: FakeBotSend[] = [];
   /** Handles passed to `terminal switch`. */
   readonly switches: string[] = [];
   /** Output lines per handle, so `terminal read --cursor` can show what arrived. */
@@ -127,6 +157,15 @@ export class OrcaFake {
           ],
         },
       });
+    }
+    if (a === 'bot' && b === 'list') {
+      if (appEnv('FIXTURE_BOTS') === 'down') throw new OrcaFakeDown();
+      return JSON.stringify(FIXTURE_BOTS);
+    }
+    if (a === 'orchestration' && b === 'send') {
+      this.botSends.push({ to: valueOf(args, '--to') ?? '', subject: valueOf(args, '--subject') ?? '', bodyFile: valueOf(args, '--body-file') ?? '', args });
+      if (appEnv('FIXTURE_BOTS') === 'down') throw new OrcaFakeDown();
+      return JSON.stringify({ ok: true, result: { messageId: `fixture-msg-${this.botSends.length}` } });
     }
     const worktrees = this.byHost.get(host);
     if (!worktrees) throw new Error(`Orca environment ${host} is not reachable`);
