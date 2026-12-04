@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { LOCAL_HOST } from '../shared/orca-hosts';
 import { repoName } from '../shared/repo-name';
+import { parseBotList, type BotsResponse } from '../shared/orca-bots';
 import { DEFAULT_SETTINGS, type Settings } from '../shared/settings';
 import { dispatchArgs, launchArgs, parseCreated, type DispatchBody, type DispatchResult } from './orca-dispatch';
 import { OrcaFake } from './orca-fake';
@@ -95,6 +96,40 @@ export interface OrcaOptions {
   settings?: Settings;
   /** Fixture mode answers `cli` calls from this in-memory stand-in. */
   fake?: OrcaFake;
+}
+
+const BOT_TIMEOUT_MS = 15_000;
+
+/** A bot on this computer, or on the paired computer `clientId`. */
+export interface BotAddress {
+  name: string;
+  clientId?: string;
+}
+
+/** `orca-ide orchestration send` arguments for a handoff to one bot. Every value is its own entry. */
+export function botSendArgs(to: BotAddress, subject: string, bodyFile: string): string[] {
+  return [
+    'orchestration',
+    'send',
+    '--to',
+    `bot:${to.name}`,
+    ...(to.clientId ? ['--on-client', to.clientId] : []),
+    '--type',
+    'handoff',
+    '--subject',
+    subject,
+    '--body-file',
+    bodyFile,
+    '--json',
+  ];
+}
+
+/** Why a bot call failed, worded for the person who clicked. */
+export function botFailure(e: unknown): string {
+  if (e instanceof OrcaUnavailable) return 'Orca is not reachable. Start Orca, or check that orca-ide is installed.';
+  if (timedOut(e)) return 'Orca did not answer in time.';
+  if (e instanceof SyntaxError) return 'Orca answered with something other than a bot list.';
+  return cliErrorMessage(e instanceof Error ? e.message : '');
 }
 
 /** Finds the `orca-ide` binary, maps issue repos to Orca repos per host, and starts worktrees. */
@@ -191,6 +226,27 @@ export class Orca {
       const message = cliErrorMessage(e instanceof Error ? e.message : '');
       this.log(`[orca] dispatch failed: ${message}`);
       return { ok: false, message: `Dispatch failed: ${message}` };
+    }
+  }
+
+  /** This computer's Orca bots and its paired computers' bots. Never throws. */
+  async bots(): Promise<BotsResponse> {
+    try {
+      return { ok: true, bots: parseBotList(await this.cli(['bot', 'list', '--json'], BOT_TIMEOUT_MS, LOCAL_HOST)) };
+    } catch (e) {
+      return { ok: false, message: botFailure(e) };
+    }
+  }
+
+  /** Mails one bot's Chat a handoff whose body is the file at `bodyFile`. Never throws. */
+  async sendToBot(to: BotAddress, subject: string, bodyFile: string): Promise<{ ok: true } | { ok: false; message: string }> {
+    try {
+      await this.cli(botSendArgs(to, subject, bodyFile), BOT_TIMEOUT_MS, LOCAL_HOST);
+      return { ok: true };
+    } catch (e) {
+      const message = botFailure(e);
+      this.log(`[orca] bot handoff to ${to.name} failed: ${message}`);
+      return { ok: false, message };
     }
   }
 

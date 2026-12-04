@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { SEVERITY_WORD, bulkTitle, handPreview, type Banner, type Severity } from '../shared/findings';
+import { SEVERITY_WORD, bulkTitle, firstLine, handPreview, type Banner, type Finding, type Severity } from '../shared/findings';
+import { targetName, type TargetOption } from '../shared/orca-bots';
 import type { BulkRow } from './useFindings';
 import { bot } from './org-settings';
 import { AlertIcon, Btn, CheckIcon, KeyCap } from './ui';
@@ -69,11 +70,55 @@ export function FindingBtn({ label, cap, busy, spent, disabled, title, onClick }
   );
 }
 
+interface PickProps {
+  options: readonly TargetOption[];
+  value: string | undefined;
+  /** Names what the pick is for, for screen readers. */
+  label: string;
+  disabled?: boolean;
+  onPick: (key: string) => void;
+  /** Full-width select with its text shown (the bulk dialog); otherwise a caret joined to a button. */
+  wide?: boolean;
+}
+
+/** The bot picker: a native select, so the phone gets its own picker sheet for free. */
+export function BotPick({ options, value, label, disabled, onPick, wide }: PickProps) {
+  const select = (
+    <select
+      className={wide ? 'finding-pick-wide' : 'finding-pick'}
+      aria-label={label}
+      title={wide ? undefined : label}
+      value={value ?? ''}
+      disabled={disabled}
+      onChange={(e) => onPick(e.target.value)}
+    >
+      {value === undefined ? <option value="">No bot</option> : null}
+      {options.map((o) => (
+        <option key={o.key} value={o.key} title={o.hint}>
+          {o.paused ? `${o.label} (paused)` : o.label}
+        </option>
+      ))}
+    </select>
+  );
+  if (wide) return select;
+  // The caret is drawn over the select in the text colour, which a background-image cannot take.
+  return (
+    <span className={`finding-pick-seg${disabled ? ' is-disabled' : ''}`}>
+      {select}
+      <svg className="finding-pick-caret" width={10} height={10} viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+        <path d="M3.6 5.6h8.8L8 10.8z" />
+      </svg>
+    </span>
+  );
+}
+
 interface BannerProps {
   banner: Banner;
   botOn: boolean;
   /** Hand all is possible: the bot is on and an unresolved finding can take a reply. */
   canHand: boolean;
+  /** The bot Hand all starts on, for its label. */
+  handTo?: string;
   /** Key cap on the button, desktop only. */
   cap?: string;
   onHandAll: () => void;
@@ -86,11 +131,11 @@ interface BannerProps {
 }
 
 /** Pinned above the findings: unresolved count, Merge blocked or Ready to merge, Hand all and Dispatch all. */
-export function FindingBanner({ banner, botOn, canHand, cap, onHandAll, canDispatch, onDispatchAll, dispatchCap, sent = 0 }: BannerProps) {
+export function FindingBanner({ banner, botOn, canHand, handTo = bot().name, cap, onHandAll, canDispatch, onDispatchAll, dispatchCap, sent = 0 }: BannerProps) {
   const hand =
     banner.blocked && botOn && canHand ? (
       <button type="button" className="btn finding-btn finding-banner-btn" onClick={onHandAll}>
-        <span className="finding-banner-label">{`Hand all to ${bot().name}`}</span>
+        <span className="finding-banner-label">{`Hand all to ${handTo}`}</span>
         {cap ? <KeyCap>{cap}</KeyCap> : null}
       </button>
     ) : null;
@@ -130,21 +175,54 @@ export function FindingBanner({ banner, botOn, canHand, cap, onHandAll, canDispa
 interface BulkProps {
   rows: BulkRow[];
   busy: boolean;
+  target: TargetOption | undefined;
+  targets: readonly TargetOption[];
+  /** Why Orca's bots are not in `targets`. */
+  botsError: string | undefined;
+  onPick: (key: string) => void;
   phone?: boolean;
   onToggle: (id: string) => void;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-const BULK_NOTE = 'One reply per thread. The command comes from Settings.';
+const COMMENT_NOTE = 'One reply per thread. The command comes from Settings.';
 
-/** One row per finding: the tick, its severity and the reply it will post. */
-function BulkRows({ rows, busy, onToggle }: Pick<BulkProps, 'rows' | 'busy' | 'onToggle'>) {
-  const b = bot();
+/** What the dialog says it will do for this bot. */
+function bulkNote(t: TargetOption | undefined): string {
+  if (!t) return 'Pick a bot to hand these findings to.';
+  return t.target.kind === 'comment' ? COMMENT_NOTE : `One handoff to ${t.target.name} in Orca, with every ticked finding and its link.`;
+}
+
+/** The row text: the reply the comment bot gets, or the place and finding an Orca bot gets. */
+function rowPreview(f: Finding, t: TargetOption | undefined): string {
+  if (t?.target.kind === 'orca') return `${f.thread.path}${f.thread.line ? `:${f.thread.line}` : ''} ${firstLine(f.text, 200)}`;
+  return handPreview(f, bot());
+}
+
+/** The To picker and, when Orca could not list its bots, why. */
+function BulkTo({ target, targets, botsError, busy, onPick }: Pick<BulkProps, 'target' | 'targets' | 'botsError' | 'busy' | 'onPick'>) {
+  return (
+    <div className="finding-bulk-to">
+      <label className="finding-bulk-to-row">
+        <span className="finding-bulk-to-label">To</span>
+        <BotPick wide options={targets} value={target?.key} label="Hand all to" disabled={busy || targets.length === 0} onPick={onPick} />
+      </label>
+      {botsError ? (
+        <p className="finding-bulk-warn" role="alert">
+          {`Orca bots unavailable: ${botsError}`}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** One row per finding: the tick, its severity and what the bot will get. */
+function BulkRows({ rows, busy, onToggle, target }: Pick<BulkProps, 'rows' | 'busy' | 'onToggle' | 'target'>) {
   return (
     <ul className="finding-bulk-rows">
       {rows.map(({ finding, checked }) => {
-        const preview = handPreview(finding, b);
+        const preview = rowPreview(finding, target);
         return (
           <li key={finding.thread.id} className="finding-bulk-row">
             <label className="finding-bulk-check">
@@ -166,15 +244,18 @@ export function BulkDialog(p: BulkProps) {
   return p.phone ? <PhoneBulk {...p} /> : <DesktopBulk {...p} />;
 }
 
-function DesktopBulk({ rows, busy, onToggle, onCancel, onConfirm }: BulkProps) {
+const nameOf = (t: TargetOption | undefined): string => (t ? targetName(t.target, bot().name) : 'a bot');
+
+function DesktopBulk({ rows, busy, target, targets, botsError, onPick, onToggle, onCancel, onConfirm }: BulkProps) {
   const n = rows.filter((r) => r.checked).length;
+  const ready = n > 0 && target !== undefined;
   const primary = useRef<HTMLButtonElement>(null);
   const go = (): void => {
-    if (!busy && n > 0) onConfirm();
+    if (!busy && ready) onConfirm();
   };
   return (
     <AppDialog
-      title={bulkTitle(n, bot().name)}
+      title={bulkTitle(n, nameOf(target))}
       busy={busy}
       width={520}
       className="finding-bulk"
@@ -195,38 +276,41 @@ function DesktopBulk({ rows, busy, onToggle, onCancel, onConfirm }: BulkProps) {
             ref={primary}
             type="button"
             className={`btn btn-primary${busy ? ' is-busy' : ''}`}
-            disabled={!busy && n === 0}
+            disabled={!busy && !ready}
             aria-busy={busy || undefined}
             onClick={go}
           >
             {busy ? <span className="spinner" aria-hidden="true" /> : null}
-            {`Hand ${n} to bot`}
+            {`Hand ${n} to ${nameOf(target)}`}
             <KeyCap>Enter</KeyCap>
           </button>
         </>
       }
     >
-      <p className="muted small">{BULK_NOTE}</p>
-      <BulkRows rows={rows} busy={busy} onToggle={onToggle} />
+      <BulkTo target={target} targets={targets} botsError={botsError} busy={busy} onPick={onPick} />
+      <p className="muted small">{bulkNote(target)}</p>
+      <BulkRows rows={rows} busy={busy} onToggle={onToggle} target={target} />
     </AppDialog>
   );
 }
 
 /** The phone's bottom sheet, mounted on the phone root because the Thread tab sits in a transformed pager. */
-function PhoneBulk({ rows, busy, onToggle, onCancel, onConfirm }: BulkProps) {
+function PhoneBulk({ rows, busy, target, targets, botsError, onPick, onToggle, onCancel, onConfirm }: BulkProps) {
   const n = rows.filter((r) => r.checked).length;
+  const label = `Hand ${n} to ${nameOf(target)}`;
   return createPortal(
     <PhoneFitSheet
-      title={bulkTitle(n, bot().name)}
-      sub={BULK_NOTE}
+      title={bulkTitle(n, nameOf(target))}
+      sub={bulkNote(target)}
       busy={busy}
       onClose={onCancel}
       bar={
-        <PhoneSheetBar busy={busy} primary={`Hand ${n} to bot`} busyLabel={`Hand ${n} to bot`} disabled={n === 0} onCancel={onCancel} onPrimary={onConfirm} />
+        <PhoneSheetBar busy={busy} primary={label} busyLabel={label} disabled={n === 0 || !target} onCancel={onCancel} onPrimary={onConfirm} />
       }
     >
       <div className="finding-bulk is-phone">
-        <BulkRows rows={rows} busy={busy} onToggle={onToggle} />
+        <BulkTo target={target} targets={targets} botsError={botsError} busy={busy} onPick={onPick} />
+        <BulkRows rows={rows} busy={busy} onToggle={onToggle} target={target} />
       </div>
     </PhoneFitSheet>,
     document.querySelector('.phone') ?? document.body,

@@ -368,13 +368,6 @@
   text-overflow: ellipsis;
 }
 
-.finding-human-actions {
-  margin-left: auto;
-  flex: none;
-  display: flex;
-  gap: 8px;
-}
-
 .finding-human-line {
   margin: 0;
   overflow: hidden;
@@ -454,6 +447,105 @@
   font: 400 12px/18px var(--fontStack-monospace);
 }
 
+/* Hand to: the button and a caret select joined into one control. */
+.finding-hand {
+  display: inline-flex;
+}
+
+/* The main segment drops its right border, so the caret's left border is the 1px divider. */
+.finding-hand:has(.finding-pick) > .finding-btn {
+  padding-right: 8px;
+  border-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.finding-pick-seg {
+  position: relative;
+  display: inline-flex;
+  color: var(--fgColor-default);
+}
+
+.finding-pick {
+  appearance: none;
+  /* 20px, so Hand off, Dispatch, Reply and Resolve fit one row of a 317px card. */
+  width: 20px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--borderColor-default);
+  border-radius: 0 6px 6px 0;
+  background: var(--button-default-bgColor-rest);
+  color: transparent;
+  cursor: pointer;
+}
+
+.finding-pick:hover {
+  background: var(--button-default-bgColor-hover);
+}
+
+.finding-pick-caret {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.finding-pick-seg.is-disabled {
+  opacity: 0.6;
+}
+
+.finding-pick option,
+.finding-pick-wide option {
+  color: var(--fgColor-default);
+  background: var(--bgColor-default);
+}
+
+.finding-pick:disabled {
+  cursor: not-allowed;
+}
+
+.finding-pick:focus-visible {
+  outline: 2px solid var(--focus-outlineColor);
+  outline-offset: -2px;
+}
+
+.finding-bulk-to {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.finding-bulk-to-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.finding-bulk-to-label {
+  flex: none;
+  font: 600 12px/18px var(--fontStack-system);
+}
+
+.finding-pick-wide {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+  background: var(--bgColor-default);
+  color: var(--fgColor-default);
+  font: 400 14px/20px var(--fontStack-system);
+}
+
+.finding-bulk-warn {
+  margin: 0;
+  color: var(--fgColor-danger);
+  font: 400 12px/18px var(--fontStack-system);
+}
+
 /* Phone: 44px targets, a 2 x 2 action grid, bottom-sheet confirm, no key caps. */
 .ph-thread .finding-card {
   border: 0;
@@ -507,6 +599,30 @@
   justify-content: center;
 }
 
+.ph-thread .finding-hand > .finding-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.ph-thread .finding-hand:has(.finding-pick) > .finding-btn {
+  border-radius: var(--borderRadius-full) 0 0 var(--borderRadius-full);
+}
+
+.ph-thread .finding-pick-seg {
+  flex: none;
+}
+
+.ph-thread .finding-pick {
+  width: 40px;
+  height: 44px;
+  border-radius: 0 var(--borderRadius-full) var(--borderRadius-full) 0;
+}
+
+.ph-thread .finding-pick-wide {
+  height: 44px;
+  font-size: 16px;
+}
+
 .ph-thread .finding-btn,
 .ph-thread .finding-btn.is-spent,
 .ph-thread .finding-retry {
@@ -529,21 +645,6 @@
 
 .ph-thread .finding-btn .spinner {
   order: -1;
-}
-
-.ph-thread .finding-human-actions .finding-btn {
-  width: 100%;
-  justify-content: center;
-}
-
-.ph-thread .finding-human .finding-head {
-  flex-wrap: wrap;
-}
-
-.ph-thread .finding-human-actions {
-  flex: 1 0 100%;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
 }
 
 .ph-thread .finding-human-line {

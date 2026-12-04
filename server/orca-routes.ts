@@ -6,7 +6,8 @@ import { matchSessions, matchWorktrees, relatedToIssue, type Matched, type Match
 import { prepareSend } from '../shared/orca-message';
 import { patchHost, prefsPatchBody, type OrcaPrefs } from '../shared/orca-prefs';
 import { SEND_MAX, type OrcaPrefsView, type OrcaSessionsResponse, type PrSessions, type SessionCandidate, type SessionView, type WorktreeView } from '../shared/orca-sessions';
-import { writeBrief } from './dispatch-brief';
+import { botHandoffBody, handoffSubject, handoffText } from '../shared/orca-bots';
+import { writeBrief, writeBriefFile } from './dispatch-brief';
 import type { Orca } from './orca';
 import type { OrcaNotifier } from './notify-orca';
 import { pickHost, type HostPick } from './orca-hosts';
@@ -163,6 +164,18 @@ export function registerOrcaRoutes(app: Hono, mutating: Hono, deps: OrcaRouteDep
       ? c.json(deps.orca.fake.sends.map((s) => ({ host: s.host, handle: s.handle, text: s.text })))
       : c.json({ error: 'Not found' }, 404),
   );
+
+  app.get('/api/orca/bots', async (c) => c.json(await deps.orca.bots()));
+
+  // The handoff body goes as a file, so a long finding is never cut to fit a command line.
+  mutating.post('/orca/bot-handoff', async (c) => {
+    const parsed = botHandoffBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'Bad request' }, 400);
+    const h = parsed.data;
+    const file = await writeBriefFile(handoffText(h), deps.dispatchDir);
+    const res = await deps.orca.sendToBot({ name: h.bot, ...(h.clientId ? { clientId: h.clientId } : {}) }, handoffSubject(h), file);
+    return res.ok ? c.json(res) : c.json({ error: res.message }, 502);
+  });
 
   mutating.post('/orca/send', async (c) => {
     const parsed = sendBody.safeParse(await c.req.json().catch(() => null));

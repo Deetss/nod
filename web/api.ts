@@ -25,6 +25,7 @@ import type { OrcaModelsResponse } from '../shared/agent-models';
 import type { PushSubscriptionJson } from '../shared/push';
 import type { TriggerSwitches } from '../shared/notify-rules';
 import type { OrcaDispatchRequest, OrcaDispatchResult, OrcaInfo } from '../shared/orca';
+import type { BotHandoff, BotsResponse } from '../shared/orca-bots';
 import type { PrefsPatch } from '../shared/orca-prefs';
 import type { HostPrefs, HostStatus } from '../shared/orca-hosts';
 import type { NoticeResult, OrcaPrefsView, OrcaSessionsResponse, SendResult, SessionRef } from '../shared/orca-sessions';
@@ -269,6 +270,10 @@ export const api = {
   /** The models each agent offers and the choices remembered per agent. */
   orcaModels: () => get<OrcaModelsResponse>('/api/orca/models'),
   orcaSessions: () => get<OrcaSessionsResponse>('/api/orca/sessions'),
+  /** The Orca bots Hand to bot can reach, read live from `orca-ide bot list`. */
+  orcaBots: () => get<BotsResponse>('/api/orca/bots'),
+  /** One handoff message to one bot, carrying every finding. Rejects with Orca's reason. */
+  orcaBotHandoff: (h: BotHandoff) => post<{ ok: true }>('/api/orca/bot-handoff', h),
   orcaSend: (s: SessionRef, text: string, requestId?: string) =>
     post<SendResult>('/api/orca/send', { sessionId: s.id, host: s.host, text, ...(requestId ? { requestId } : {}) }),
   /** Looks again for an unconfirmed send in the session's terminal. Never resends. */

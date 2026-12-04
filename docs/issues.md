@@ -113,12 +113,12 @@ On the PR detail Thread, each unresolved, current inline review comment has a `F
 
 When `reviewer.login` and `reviewer.threadMarker` are set in [Settings](settings.md), a PR thread opened by that review bot becomes a finding card with a severity badge and four actions.
 
-- `b` Hand to bot replies on the thread with the `bot.*` command. It is hidden when no bot is set.
+- `b` Hand to bot sends the finding to a bot. The caret beside it picks the bot for that card. The choices are the Orca bots `orca-ide bot list` shows (read live, paired computers' bots included), then the comment bot. An Orca bot gets one `orchestration send --type handoff` message with the repo, PR, `file:line`, text and thread link. The comment bot gets a reply on the thread with the `bot.*` command. It starts on Settings, Orca agents, Default bot, else the first unpaused bot. If Orca cannot list its bots, the card and the Hand all dialog say why. It is hidden when Orca is absent and no comment bot is set.
 - `s` Dispatch sends the file and finding through the Orca Send flow, with a session picker when none is linked.
 - `c` replies, and `x` resolves or reopens.
 - A pinned banner shows `Merge blocked` with the unresolved count, or `Ready to merge`.
 - `S` Dispatch all sends every unresolved finding in the PR in one message (one prompt with all the ticked findings, ticked for the ones you want). It shows beside Hand all when Orca is on and there are at least two unresolved findings. It can send to the linked session, pick one of the related or possible sessions, or open a new worktree on the PR head. Human threads are left out, and the choice of a related session is remembered per PR. On a phone this is a bottom sheet with the same fields.
-- `H` Hand all to bot confirms, then posts one reply per finding thread and skips human threads.
+- `H` Hand all confirms with a To picker. An Orca bot gets one handoff with every ticked finding; the comment bot gets one reply per finding thread. Human threads are skipped.
 
 Spec: `docs/design/thread-actions-spec.md`.
 

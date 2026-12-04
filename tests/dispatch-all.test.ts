@@ -14,7 +14,7 @@ import { setOrgSettings } from '../web/org-settings';
 import { useFindings, type FindingControls, type FindingSender } from '../web/useFindings';
 import { TEST_BOT, TEST_SETTINGS } from './bot-settings';
 
-vi.mock('../web/api', () => ({ api: {} }));
+vi.mock('../web/api', () => ({ api: { orcaBots: () => Promise.resolve({ ok: true, bots: [] }) } }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

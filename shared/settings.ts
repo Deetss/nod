@@ -45,6 +45,12 @@ export const SettingsSchema = z
     .min(1)
     .refine((v) => new Set(v).size === v.length, 'Duplicate agent id')
     .default(['claude', 'codex', 'gemini', 'opencode']),
+  /** The Orca bot Hand to bot starts on. Empty, or not listed by Orca: the first unpaused bot. */
+  orcaBot: z
+    .string()
+    .trim()
+    .regex(/^([A-Za-z0-9][A-Za-z0-9._-]{0,59})?$/, 'Bot name must be letters, digits, dots, dashes or underscores')
+    .default(''),
   /**
    * A comment-driven bot (a GitHub Action or app) that fixes checks and review comments when a PR
    * comment starts with `command`, and picks up issues that carry `label`. Off until configured.

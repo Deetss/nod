@@ -12,6 +12,7 @@ export interface FormState {
   options: Record<StatusOptionKey, string>;
   releaseMerge: Settings['releaseMerge'];
   orcaAgents: string;
+  orcaBot: string;
   pushContact: string;
   androidPackageId: string;
 }
@@ -41,6 +42,7 @@ const SECTION_OF_KEY: Record<string, SectionId> = {
   project: 'project',
   releaseMerge: 'release',
   orcaAgents: 'orca',
+  orcaBot: 'orca',
   push: 'phone',
   android: 'phone',
 };
@@ -56,6 +58,7 @@ export function toForm(s: Settings): FormState {
     options: { ...s.project.options },
     releaseMerge: { ...s.releaseMerge },
     orcaAgents: s.orcaAgents.join(', '),
+    orcaBot: s.orcaBot,
     pushContact: s.push.contact,
     androidPackageId: s.android.packageId,
   };
@@ -75,6 +78,7 @@ export function toRaw(f: FormState): unknown {
       .split(',')
       .map((a) => a.trim())
       .filter((a) => a !== ''),
+    orcaBot: f.orcaBot.trim(),
     push: { contact: f.pushContact.trim() },
     android: { packageId: f.androidPackageId.trim() },
   };

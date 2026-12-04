@@ -18,12 +18,13 @@ import {
 } from '../shared/findings';
 import type { ThreadItem } from '../shared/fix-comments';
 import { BUZZ, buzz } from './phone/haptics';
+import { defaultTarget, handoffFinding, targetKey, targetName, targetOptions, type BotsResponse, type HandTarget, type TargetOption } from '../shared/orca-bots';
 import type { OrcaDispatchRequest } from '../shared/orca';
 import type { SendResult, SessionView, WorktreeView } from '../shared/orca-sessions';
 import type { PrDetail } from '../shared/types';
 import { api } from './api';
 import type { HostChoice } from './orca/OrcaContext';
-import { bot, reviewer } from './org-settings';
+import { bot, orcaBot, reviewer } from './org-settings';
 
 /** One action on one thread: not started, running, finished, or failed with a reason. */
 export type Step =
@@ -40,6 +41,8 @@ export interface Cell {
   resolve: Step;
   /** The reply composer: closed, or open with its draft and post state. */
   reply: { open: boolean; text: string; step: Step };
+  /** `targetKey` of the bot this card hands to, when picked on the card. */
+  target?: string;
 }
 
 const EMPTY: Cell = { hand: IDLE, dispatch: IDLE, resolve: IDLE, reply: { open: false, text: '', step: IDLE } };
@@ -101,8 +104,16 @@ export interface BulkRow {
 export interface FindingControls {
   groups: ThreadGroups;
   banner: Banner;
-  /** The bot is on, so Hand to bot and Hand all show. */
+  /** Some bot can take a finding (or Orca's bot list failed and says why), so Hand to bot and Hand all show. */
   botOn: boolean;
+  /** Every bot Hand to can pick. */
+  targets: TargetOption[];
+  /** Why Orca's bots are missing from `targets`, when the list failed. */
+  botsError: string | undefined;
+  /** The bot a card hands to: its own pick, else the page default. */
+  targetOf: (id: string) => TargetOption | undefined;
+  /** Picks the bot for one card. */
+  pickTarget: (id: string, key: string) => void;
   /** Orca can take a finding, so Dispatch shows. */
   canDispatch: boolean;
   /** The PR can be written to. False offline or when the PR is closed. */
@@ -115,8 +126,11 @@ export interface FindingControls {
   draftReply: (id: string, text: string) => void;
   postReply: (t: ThreadItem) => void;
   resolve: (t: ThreadItem) => void;
-  /** The bulk confirm: its rows, or undefined while closed. */
-  bulk: { rows: BulkRow[]; busy: boolean } | undefined;
+  /** The bulk confirm: its rows and bot, or undefined while closed. */
+  bulk: { rows: BulkRow[]; busy: boolean; target: TargetOption | undefined } | undefined;
+  /** The bot Hand all starts on. */
+  defaultTarget: TargetOption | undefined;
+  pickBulkTarget: (key: string) => void;
   openBulk: () => void;
   closeBulk: () => void;
   toggleBulk: (id: string) => void;
@@ -193,7 +207,8 @@ export function useFindings(o: Options): FindingControls | undefined {
   const b = bot();
   const prId = detail?.summary.id;
   const [cells, setCells] = useState<Record<string, Cell>>({});
-  const [bulk, setBulk] = useState<{ ids: string[]; busy: boolean; checked: Set<string> }>();
+  const [bulk, setBulk] = useState<{ ids: string[]; busy: boolean; checked: Set<string>; target?: string }>();
+  const [bots, setBots] = useState<BotsResponse>();
 
   const [all, setAll] = useState<AllState>();
   const [lastAll, setLastAll] = useState<{ checked: ReadonlySet<string>; text: string; edited: boolean }>();
@@ -204,6 +219,27 @@ export function useFindings(o: Options): FindingControls | undefined {
     setAll(undefined);
     setLastAll(undefined);
   }, [prId]);
+
+  const hasFindings = reviewerOn(r) && (detail?.thread?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!hasFindings) return;
+    let live = true;
+    api
+      .orcaBots()
+      .then((res) => live && setBots(res))
+      .catch((e: unknown) => live && setBots({ ok: false, message: msg(e, 'Could not ask Orca for its bots') }));
+    return () => {
+      live = false;
+    };
+  }, [hasFindings, prId]);
+
+  const targets = useMemo(() => targetOptions(bots, b.name, b.enabled, b.command), [bots, b.name, b.enabled, b.command]);
+  const pageTarget = useMemo(() => {
+    const t = defaultTarget(bots?.ok ? bots.bots : [], orcaBot(), b.enabled);
+    return t ? targets.find((o) => o.key === targetKey(t)) : undefined;
+  }, [bots, b.enabled, targets]);
+  const botsError = bots && !bots.ok ? bots.message : undefined;
+  const botOn = targets.length > 0 || (botsError !== undefined && sender !== undefined);
 
   const groups = useMemo(() => groupThreads(detail?.thread ?? [], r), [detail?.thread, r]);
   const open = detail?.isOpen !== false;
@@ -218,6 +254,15 @@ export function useFindings(o: Options): FindingControls | undefined {
   }, []);
   const cell = useCallback((id: string): Cell => cells[id] ?? EMPTY, [cells]);
   const handState = useCallback((t: ThreadItem) => handStateOf(t, b), [b]);
+  const targetOf = useCallback(
+    (id: string): TargetOption | undefined => {
+      const own = cells[id]?.target;
+      return (own ? targets.find((o) => o.key === own) : undefined) ?? pageTarget;
+    },
+    [cells, targets, pageTarget],
+  );
+  const pickTarget = useCallback((id: string, key: string) => patch(id, { target: key }), [patch]);
+  const noTarget = botsError ? `No bot to hand to: ${botsError}` : 'No bot to hand to. Start an Orca bot or set up the comment bot.';
 
   const postHand = useCallback(
     async (f: Finding): Promise<boolean> => {
@@ -237,17 +282,49 @@ export function useFindings(o: Options): FindingControls | undefined {
     [detail, b, patch],
   );
 
+  /** One Orca handoff carrying every finding in `fs`. Marks each card. */
+  const sendHandoff = useCallback(
+    async (fs: Finding[], t: Extract<HandTarget, { kind: 'orca' }>): Promise<boolean> => {
+      if (!detail) return false;
+      fs.forEach((f) => patch(f.thread.id, { hand: { s: 'busy' } }));
+      try {
+        await api.orcaBotHandoff({
+          repo: detail.summary.repo,
+          number: detail.summary.number,
+          bot: t.name,
+          ...(t.clientId ? { clientId: t.clientId } : {}),
+          findings: fs.map(handoffFinding),
+        });
+        const at = Date.now();
+        fs.forEach((f) => patch(f.thread.id, { hand: { s: 'done', at, note: t.name } }));
+        return true;
+      } catch (e) {
+        const message = `Not handed to ${t.name}: ${msg(e, 'Orca did not answer')}`;
+        fs.forEach((f) => patch(f.thread.id, { hand: { s: 'failed', message } }));
+        return false;
+      }
+    },
+    [detail, patch],
+  );
+
   const hand = useCallback(
     (f: Finding) => {
-      if (!writable || !handable(f) || !b.enabled || cell(f.thread.id).hand.s === 'busy') return;
-      void postHand(f).then((ok) => {
+      if (!writable || !handable(f) || cell(f.thread.id).hand.s === 'busy') return;
+      const t = targetOf(f.thread.id)?.target;
+      if (!t) {
+        patch(f.thread.id, { hand: { s: 'failed', message: noTarget } });
+        return;
+      }
+      const name = targetName(t, b.name);
+      const sent = t.kind === 'comment' ? postHand(f) : sendHandoff([f], t);
+      void sent.then((ok) => {
         if (ok) {
-          notify(true, `Handed ${f.thread.path.split('/').pop() ?? f.thread.path} to ${b.name}`);
+          notify(true, `Handed ${f.thread.path.split('/').pop() ?? f.thread.path} to ${name}`);
           onDone();
         }
       });
     },
-    [writable, b, cell, postHand, notify, onDone],
+    [writable, b.name, cell, targetOf, noTarget, patch, postHand, sendHandoff, notify, onDone],
   );
 
   const dispatch = useCallback(
@@ -330,9 +407,11 @@ export function useFindings(o: Options): FindingControls | undefined {
   const handable_ = useMemo(() => groups.open.filter(handable), [groups.open]);
 
   const openBulk = useCallback(() => {
-    if (!writable || !b.enabled || handable_.length === 0) return;
+    if (!writable || !botOn || handable_.length === 0) return;
     setBulk({ ids: handable_.map((f) => f.thread.id), busy: false, checked: new Set(handable_.map((f) => f.thread.id)) });
-  }, [writable, b.enabled, handable_]);
+  }, [writable, botOn, handable_]);
+  const pickBulkTarget = useCallback((key: string) => setBulk((cur) => (cur && !cur.busy ? { ...cur, target: key } : cur)), []);
+  const bulkTarget = (bulk?.target ? targets.find((o) => o.key === bulk.target) : undefined) ?? pageTarget;
   const closeBulk = useCallback(() => setBulk((cur) => (cur?.busy ? cur : undefined)), []);
   const toggleBulk = useCallback(
     (id: string) =>
@@ -349,16 +428,24 @@ export function useFindings(o: Options): FindingControls | undefined {
   const confirmBulk = useCallback(() => {
     if (!bulk || bulk.busy) return;
     const chosen = handable_.filter((f) => bulk.checked.has(f.thread.id));
-    if (chosen.length === 0) return;
+    const t = bulkTarget?.target;
+    if (chosen.length === 0 || !t) return;
     setBulk({ ...bulk, busy: true });
-    void Promise.all(chosen.map((f) => postHand(f))).then((oks) => {
+    const name = targetName(t, b.name);
+    const noun = (n: number) => `${n} finding${n === 1 ? '' : 's'}`;
+    // The comment bot takes one reply per thread; an Orca bot takes one message with every finding.
+    const run: Promise<number> =
+      t.kind === 'comment'
+        ? Promise.all(chosen.map((f) => postHand(f))).then((oks) => oks.filter(Boolean).length)
+        : sendHandoff(chosen, t).then((ok) => (ok ? chosen.length : 0));
+    void run.then((done) => {
       setBulk(undefined);
-      const done = oks.filter(Boolean).length;
-      if (done === chosen.length) notify(true, `Handed ${done} finding${done === 1 ? '' : 's'} to ${b.name}`);
+      if (done === chosen.length) notify(true, `Handed ${noun(done)} to ${name}`);
+      else if (t.kind === 'orca') notify(false, `Not handed to ${name}. The cards say why.`);
       else notify(false, `Handed ${done} of ${chosen.length}, ${chosen.length - done} failed`);
       if (done > 0) onDone();
     });
-  }, [bulk, handable_, postHand, notify, b.name, onDone]);
+  }, [bulk, bulkTarget, handable_, postHand, sendHandoff, notify, b.name, onDone]);
 
   const bulkView = useMemo(
     () =>
@@ -366,9 +453,10 @@ export function useFindings(o: Options): FindingControls | undefined {
         ? {
             busy: bulk.busy,
             rows: handable_.filter((f) => bulk.ids.includes(f.thread.id)).map((f) => ({ finding: f, checked: bulk.checked.has(f.thread.id) })),
+            target: bulkTarget,
           }
         : undefined,
-    [bulk, handable_],
+    [bulk, handable_, bulkTarget],
   );
 
   const eligible = useMemo(() => dispatchAllOf(groups), [groups]);
@@ -471,7 +559,13 @@ export function useFindings(o: Options): FindingControls | undefined {
   return {
     groups,
     banner,
-    botOn: b.enabled,
+    botOn,
+    targets,
+    botsError,
+    targetOf,
+    pickTarget,
+    defaultTarget: pageTarget,
+    pickBulkTarget,
     canDispatch: sender !== undefined,
     writable,
     cell,
