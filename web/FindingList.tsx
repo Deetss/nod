@@ -101,7 +101,7 @@ function FindingCard({ c, f, phone }: CardProps & { f: Finding }) {
   const long = f.text.length > 280;
   const handed = cell.hand.s === 'done' || c.handState(t) !== undefined;
   const to = c.targetOf(t.id);
-  const handLabel = handed ? 'Handed' : to ? `Hand to ${targetName(to.target, bot().name)}` : 'Hand to bot';
+  const handTitle = to ? `Hand to ${targetName(to.target, bot().name)}` : 'Hand to bot';
   return (
     <article className="finding" data-fcard={t.id} tabIndex={0} aria-label={`${f.severity} finding on ${fileLine(t)}`}>
       <div className="finding-head">
@@ -124,12 +124,12 @@ function FindingCard({ c, f, phone }: CardProps & { f: Finding }) {
         {c.botOn ? (
           <span className="finding-hand">
             <FindingBtn
-              label={handLabel}
+              label={handed ? 'Handed' : 'Hand off'}
               cap="b"
               spent={handed}
               busy={cell.hand.s === 'busy'}
               disabled={!c.writable || !t.threadId}
-              title={to?.hint}
+              title={handTitle}
               onClick={() => c.hand(f)}
             />
             {!handed && c.targets.length > 1 ? (
@@ -172,12 +172,12 @@ function HumanCard({ c, t, phone }: CardProps & { t: ThreadItem }) {
         <Avatar login={root?.author ?? ''} url={root?.avatarUrl} size={20} />
         <strong className="finding-human-name">{root?.author}</strong>
         <span className="finding-state finding-human-state">human thread, unresolved</span>
-        <span className="finding-human-actions">
-          <FindingBtn label="Reply" cap="q" disabled={!c.writable || !t.threadId} onClick={() => c.openReply(t.id, true)} />
-          <FindingBtn label="Resolve" cap="x" busy={cell.resolve.s === 'busy'} disabled={!c.writable || !t.threadId} onClick={() => c.resolve(t)} />
-        </span>
       </div>
       <p className="finding-human-line">{plain(t)}</p>
+      <div className="finding-actions">
+        <FindingBtn label="Reply" cap="q" disabled={!c.writable || !t.threadId} onClick={() => c.openReply(t.id, true)} />
+        <FindingBtn label="Resolve" cap="x" busy={cell.resolve.s === 'busy'} disabled={!c.writable || !t.threadId} onClick={() => c.resolve(t)} />
+      </div>
       {cell.resolve.s === 'failed' ? <StatusLine tone="err" retry={() => c.resolve(t)} retryKey="x">{cell.resolve.message}</StatusLine> : null}
       <ReplyBox c={c} t={t} phone={phone} />
     </article>

@@ -83,7 +83,7 @@ interface PickProps {
 
 /** The bot picker: a native select, so the phone gets its own picker sheet for free. */
 export function BotPick({ options, value, label, disabled, onPick, wide }: PickProps) {
-  return (
+  const select = (
     <select
       className={wide ? 'finding-pick-wide' : 'finding-pick'}
       aria-label={label}
@@ -99,6 +99,16 @@ export function BotPick({ options, value, label, disabled, onPick, wide }: PickP
         </option>
       ))}
     </select>
+  );
+  if (wide) return select;
+  // The caret is drawn over the select in the text colour, which a background-image cannot take.
+  return (
+    <span className={`finding-pick-seg${disabled ? ' is-disabled' : ''}`}>
+      {select}
+      <svg className="finding-pick-caret" width={10} height={10} viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+        <path d="M3.6 5.6h8.8L8 10.8z" />
+      </svg>
+    </span>
   );
 }
 

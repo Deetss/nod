@@ -368,13 +368,6 @@
   text-overflow: ellipsis;
 }
 
-.finding-human-actions {
-  margin-left: auto;
-  flex: none;
-  display: flex;
-  gap: 8px;
-}
-
 .finding-human-line {
   margin: 0;
   overflow: hidden;
@@ -459,23 +452,47 @@
   display: inline-flex;
 }
 
+/* The main segment drops its right border, so the caret's left border is the 1px divider. */
 .finding-hand:has(.finding-pick) > .finding-btn {
+  padding-right: 8px;
+  border-right: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
+.finding-pick-seg {
+  position: relative;
+  display: inline-flex;
+  color: var(--fgColor-default);
+}
+
 .finding-pick {
   appearance: none;
-  width: 24px;
+  /* 20px, so Hand off, Dispatch, Reply and Resolve fit one row of a 317px card. */
+  width: 20px;
   height: 28px;
-  margin-left: -1px;
   padding: 0;
-  border: 1px solid var(--button-default-borderColor-rest, var(--borderColor-default));
+  border: 1px solid var(--borderColor-default);
   border-radius: 0 6px 6px 0;
-  background: var(--button-default-bgColor-rest, var(--bgColor-muted)) no-repeat center / 10px
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23888' d='M4.4 6h7.2L8 10.2z'/%3E%3C/svg%3E");
+  background: var(--button-default-bgColor-rest);
   color: transparent;
   cursor: pointer;
+}
+
+.finding-pick:hover {
+  background: var(--button-default-bgColor-hover);
+}
+
+.finding-pick-caret {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.finding-pick-seg.is-disabled {
+  opacity: 0.6;
 }
 
 .finding-pick option,
@@ -485,7 +502,6 @@
 }
 
 .finding-pick:disabled {
-  opacity: 0.6;
   cursor: not-allowed;
 }
 
@@ -592,6 +608,10 @@
   border-radius: var(--borderRadius-full) 0 0 var(--borderRadius-full);
 }
 
+.ph-thread .finding-pick-seg {
+  flex: none;
+}
+
 .ph-thread .finding-pick {
   width: 40px;
   height: 44px;
@@ -625,21 +645,6 @@
 
 .ph-thread .finding-btn .spinner {
   order: -1;
-}
-
-.ph-thread .finding-human-actions .finding-btn {
-  width: 100%;
-  justify-content: center;
-}
-
-.ph-thread .finding-human .finding-head {
-  flex-wrap: wrap;
-}
-
-.ph-thread .finding-human-actions {
-  flex: 1 0 100%;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
 }
 
 .ph-thread .finding-human-line {
