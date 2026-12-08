@@ -113,7 +113,24 @@ const NO_SENDER =
   'error: no_active_sender_terminal: Could not determine the calling terminal for this orchestration command. ' +
   "Pass --from with your own terminal's handle, or run the command inside a live Orca terminal with ORCA_TERMINAL_HANDLE set.";
 
-/** `NOD_FIXTURE_BOTS=down`: the bot calls fail as if Orca were not running. `refuse`: the list works and every send is refused. */
+/** Synthetic `agent installed --json` per host: `laptop` has fewer agents, so the list changes with the host. */
+const FIXTURE_AGENTS: Record<string, { id: string; name: string; default: boolean }[]> = {
+  [LOCAL_HOST]: [
+    { id: 'claude', name: 'Claude', default: true },
+    { id: 'codex', name: 'Codex', default: false },
+    { id: 'antigravity', name: 'Antigravity', default: false },
+    { id: 'opencode', name: 'OpenCode', default: false },
+  ],
+  [FIXTURE_ONLINE_HOST]: [
+    { id: 'claude', name: 'Claude', default: true },
+    { id: 'codex', name: 'Codex', default: false },
+  ],
+};
+
+/**
+ * `NOD_FIXTURE_BOTS=down` (and `NOD_FIXTURE_AGENTS=down` for the agent list): calls fail as if Orca were
+ * not running. `NOD_FIXTURE_BOTS=refuse`: the bot list works and every send is refused.
+ */
 class OrcaFakeDown extends Error {
   constructor() {
     super('Orca is not running');
@@ -179,6 +196,10 @@ export class OrcaFake {
     }
     const worktrees = this.byHost.get(host);
     if (!worktrees) throw new Error(`Orca environment ${host} is not reachable`);
+    if (a === 'agent' && b === 'installed') {
+      if (appEnv('FIXTURE_AGENTS') === 'down') throw new OrcaFakeDown();
+      return JSON.stringify({ ok: true, result: { agents: FIXTURE_AGENTS[host] ?? FIXTURE_AGENTS[LOCAL_HOST] } });
+    }
     if (a === 'worktree' && b === 'ps') return JSON.stringify(this.ps(worktrees));
     if (a === 'terminal' && b === 'list') return JSON.stringify(this.terminals(host, worktrees));
     if (a === 'terminal' && b === 'send') return this.send(host, args);

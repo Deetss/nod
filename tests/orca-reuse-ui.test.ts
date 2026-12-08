@@ -12,7 +12,7 @@ import { OrcaSessionsContext } from '../web/orca/OrcaContext';
 import { PhoneDispatchAll } from '../web/phone/PhoneDispatchAll';
 import type { DispatchAllView, DispatchOffer } from '../web/useFindings';
 
-vi.mock('../web/api', () => ({ api: { orcaModels: () => new Promise(() => undefined) } }));
+vi.mock('../web/api', () => ({ api: { orcaModels: () => new Promise(() => undefined), orcaAgents: () => new Promise(() => undefined) } }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

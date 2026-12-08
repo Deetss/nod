@@ -24,7 +24,7 @@ Org-specific values live in one JSON file, `app-settings.json`.
 | `project.options.inProgress` | `"In progress"` | Where Start work puts an issue. |
 | `project.options.inReview` | `"In review"` | Option name for In review. |
 | `project.options.done` | `"Done"` | Option name for Done. |
-| `orcaAgents` | `["claude", "codex", "gemini", "opencode"]` | Agent ids the Orca dispatch accepts. |
+| `orcaAgents` | `["claude", "codex", "gemini", "opencode"]` | Agent ids the dispatch dialog offers when Orca cannot list the agents it detects on a host. |
 | `bot.enabled` | `false` | On when a comment-driven bot fixes checks and review comments, and picks up issues that carry its label. |
 | `bot.name` | `"Bot"` | The bot's display name. |
 | `bot.command` | `"/bot"` | The comment the bot acts on (a slash and one lowercase word). |

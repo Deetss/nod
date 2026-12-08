@@ -80,7 +80,11 @@ The bot is referred to as Helper in the examples below. Its login and marker com
 
 ## Dispatch with Orca
 
-Dispatch with Orca (`D`, or the sidebar button) opens a dialog. It sets the agent (`claude`, `codex`, `gemini` or `opencode`), a worktree name (`issue-<number>-<slug>`), a base branch (empty uses Orca's default) and an editable prompt.
+Dispatch with Orca (`D`, or the sidebar button) opens a dialog. It sets the agent, a worktree name (`issue-<number>-<slug>`), a base branch (empty uses Orca's default) and an editable prompt.
+
+- The Agent list is what `orca-ide agent installed` reports on the chosen host (`GET /api/orca/agents?host=`), read again when the host changes and starting on Orca's default agent there. If Orca cannot say, the dialog shows the Settings `orcaAgents` list with a short note.
+- The server checks the agent against the same list before calling Orca, so an agent the host lacks gets "Orca on <host> has no agent ..." naming the ones it has. A legacy `gemini` maps to `antigravity`. If Orca still answers "Unknown TUI agent", the error says to pick an agent Orca lists.
+- The Agent list has a second group, Orca bots, from `orca-ide bot list`. Picking a bot hides Model, Effort, Worktree name, Base branch and the host row, and the button reads Hand to <bot>. It sends one `orchestration send --to bot:<name> --type handoff` with the prompt as a body file (`POST /api/orca/issue-handoff`); the issue link is added if an edit removed it. The bot picks where to work, so Nod starts no worktree and does not run Start work. If Orca cannot list its bots, only agents show, with a note.
 
 - Dispatch creates the worktree with `orca-ide worktree create --issue <number> --agent <id> --prompt <text>`, then runs Start work (assign you, set In progress).
 - Model and Effort sit under Agent. claude offers the aliases from `claude --help`. codex offers the listed models of `codex debug models` with each model's effort levels. opencode offers the ids of `opencode models`. Every agent offers Harness default (no `--model`) and a typed id.

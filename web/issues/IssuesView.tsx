@@ -583,6 +583,26 @@ export function IssuesView(p: IssuesViewProps) {
     [d, startWork],
   );
 
+  // A bot decides where and how to work, so a handoff starts no worktree and does not Start work.
+  const confirmHandoff = useCallback(
+    async (h: { bot: string; clientId?: string; prompt: string }) => {
+      if (!d) return;
+      const { repo, number, title } = d.summary;
+      setDispatchBusy(true);
+      setDispatchError(undefined);
+      try {
+        await api.orcaIssueHandoff({ repo, number, title, ...h });
+        setDispatchOpen(false);
+        setToast({ ok: true, message: `Handed ${repoLabel(repo)} #${number} to ${h.bot}` });
+      } catch (e) {
+        setDispatchError(e instanceof Error ? e.message : 'Handoff failed');
+      } finally {
+        setDispatchBusy(false);
+      }
+    },
+    [d],
+  );
+
   const botHeld = d ? hasBotLabel(d.summary.labels, bot()) : false;
   /** The newest check verdict, only while the bot is on: it sets the primary style on the action buttons. */
   const botVerdict = d && bot().enabled ? checkCardOf(d.comments)?.verdict : undefined;
@@ -1186,6 +1206,7 @@ export function IssuesView(p: IssuesViewProps) {
           busy={dispatchBusy}
           error={dispatchError}
           onConfirm={(v) => void confirmDispatch(v)}
+          onHandoff={(h) => void confirmHandoff(h)}
           onCancel={() => setDispatchOpen(false)}
         />
       ) : null}

@@ -9,6 +9,7 @@ vi.mock('../web/api', () => ({
   api: {
     orcaSessions: vi.fn(() => new Promise(() => undefined)),
     orcaModels: vi.fn(() => new Promise(() => undefined)),
+    orcaAgents: vi.fn(() => new Promise(() => undefined)),
     orcaDispatch: vi.fn(() => Promise.resolve({ ok: true, worktree: 'pr-7-finding' })),
   },
 }));

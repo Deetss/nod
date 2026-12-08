@@ -60,6 +60,13 @@ export function botListFailure(e: unknown): string {
   return 'Orca did not return its bot list. The log has the reason.';
 }
 
+/** Why a host's agent list failed, worded for the person who clicked. */
+export function agentListFailure(e: unknown): string {
+  if (e instanceof OrcaUnavailable || orcaDown(textOf(e))) return DOWN;
+  if (timedOut(e)) return 'Orca did not answer in time.';
+  return 'Orca did not return its agent list. The log has the reason.';
+}
+
 /** Orca cannot say whether an earlier send with this id landed, and never will. */
 export const outcomeLost = (e: unknown): boolean => /operation_unknown/.test(textOf(e));
 
