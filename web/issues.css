@@ -1026,6 +1026,11 @@ html[data-density='compact'] .filter-row .dd-btn > svg {
   margin-top: 44px;
 }
 
+/* Both modes keep one width whether or not the worker form scrolls. */
+.dispatch-dialog .app-dialog-body {
+  scrollbar-gutter: stable;
+}
+
 .dispatch-dialog .dp-mode {
   align-self: flex-start;
   margin-bottom: 8px;
