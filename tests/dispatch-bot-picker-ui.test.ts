@@ -119,45 +119,85 @@ describe('Dispatch with Orca: agents from the host', () => {
 });
 
 describe('Dispatch with Orca: hand to a bot', () => {
-  it('lists the bots as their own group after the agents', async () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const modeButton = (label: string): HTMLButtonElement =>
+    [...document.body.querySelectorAll<HTMLButtonElement>('.dp-mode button')].find((b) => b.textContent === label)!;
+  const botSelect = (): HTMLSelectElement | null => document.body.querySelector('#dp-bot');
+  const textarea = (): HTMLTextAreaElement => document.body.querySelector('#dp-prompt') as HTMLTextAreaElement;
+
+  it('keeps bots out of the Agent list and offers them behind New worker | Orca bot', async () => {
     await mount();
-    const groups = [...select().querySelectorAll('optgroup')].map((g) => g.label);
-    expect(groups).toEqual(['Agents', 'Orca bots']);
-    expect(optionTexts()).toEqual(['Claude', 'Antigravity', 'Moose', 'Maggie (paused)']);
+    expect(optionTexts()).toEqual(['Claude', 'Antigravity']);
+    expect(modeButton('New worker').getAttribute('aria-pressed')).toBe('true');
+    expect(botSelect()).toBeNull();
   });
 
-  it('hides model, worktree and branch for a bot and hands the prompt to it', async () => {
-    const { onConfirm, onHandoff } = await mount();
-    choose('bot:orca::Moose');
-    expect(document.body.querySelector('#dp-name')).toBeNull();
-    expect(document.body.querySelector('#dp-base')).toBeNull();
+  it('shows a Bot select with paused bots disabled, and hides the worker fields', async () => {
+    await mount();
+    act(() => modeButton('Orca bot').click());
+    expect([...botSelect()!.options].map((o) => [o.textContent, o.disabled])).toEqual([
+      ['Moose', false],
+      ['Maggie (paused)', true],
+    ]);
+    for (const id of ['#dp-agent', '#dp-name', '#dp-base']) expect(document.body.querySelector(id)).toBeNull();
     expect(document.body.textContent).not.toContain('Effort');
     expect(primary().textContent).toContain('Hand to Moose');
+  });
+
+  it('swaps to the bot prompt, which names no worktree, and hands it to the bot', async () => {
+    const { onConfirm, onHandoff } = await mount();
+    expect(textarea().value).toContain("this worktree's branch");
+    act(() => modeButton('Orca bot').click());
+    expect(textarea().value).not.toContain('worktree');
+    expect(textarea().value).toContain('Decide where the work belongs');
     act(() => primary().click());
     expect(onConfirm).not.toHaveBeenCalled();
     expect(onHandoff).toHaveBeenCalledWith({ bot: 'Moose', prompt: expect.stringContaining(issue.url) as string });
   });
 
-  it('goes back to the raw agent path when an agent is picked again', async () => {
+  it('keeps an edited prompt when the mode changes', async () => {
+    await mount();
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      set.call(textarea(), 'My own words');
+      textarea().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => modeButton('Orca bot').click());
+    expect(textarea().value).toBe('My own words');
+  });
+
+  it('remembers the last mode for the next dialog', async () => {
+    await mount();
+    act(() => modeButton('Orca bot').click());
+    act(() => root?.unmount());
+    el?.remove();
+    await mount();
+    expect(botSelect()).not.toBeNull();
+    expect(modeButton('Orca bot').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('goes back to the raw agent path on New worker', async () => {
     const { onConfirm, onHandoff } = await mount();
-    choose('bot:orca::Moose');
+    act(() => modeButton('Orca bot').click());
+    act(() => modeButton('New worker').click());
     choose('claude');
-    expect(document.body.querySelector('#dp-name')).not.toBeNull();
     act(() => primary().click());
     expect(onHandoff).not.toHaveBeenCalled();
     expect(onConfirm.mock.calls[0]?.[0]).toMatchObject({ agent: 'claude' });
   });
 
-  it('offers agents only, with a note, when Orca cannot list its bots', async () => {
+  it('disables Orca bot with a note when Orca cannot list its bots', async () => {
     mocks.bots.mockResolvedValue({ ok: false, message: 'Orca is not reachable. Start Orca, or check that orca-ide is installed.' });
     await mount();
-    expect(select().querySelectorAll('optgroup')).toHaveLength(0);
+    expect(modeButton('Orca bot').disabled).toBe(true);
     expect(document.body.textContent).toContain('Bots unavailable: Orca is not reachable.');
+    expect(optionTexts()).toEqual(['Claude', 'Antigravity']);
   });
 
-  it('asks for no bots where the caller takes no handoff', async () => {
+  it('shows no switch where the caller takes no handoff', async () => {
     await mount({ handoff: false });
     expect(mocks.bots).not.toHaveBeenCalled();
-    expect(select().querySelectorAll('optgroup')).toHaveLength(0);
+    expect(document.body.querySelector('.dp-mode')).toBeNull();
   });
 });

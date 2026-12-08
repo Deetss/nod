@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_AGENT, type OrcaDispatchRequest } from '../../shared/orca';
 import { resolveAgent } from '../../shared/orca-agents';
-import type { TargetOption } from '../../shared/orca-bots';
 import { ModelFields, refreshOrcaModels, useModelChoice, useOrcaModels } from './ModelFields';
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,60}$/;
@@ -52,49 +51,23 @@ interface Props {
   hideName?: boolean;
   /** The select's text per agent id; the id itself when absent. */
   labels?: ReadonlyMap<string, string>;
-  /** Orca bots offered as a second group. Picking one hands the work to it, so model and name hide. Unpaired layout only. */
-  bots?: readonly TargetOption[];
-  /** The picked bot's key, or undefined while an agent is picked. */
-  bot?: string;
-  onBot?: (key: string | undefined) => void;
-  /** A short line under the select: why the agents or bots are not Orca's live list. */
+  /** A short line under the select: why the agents are not Orca's live list. */
   note?: string;
 }
 
-const BOT_PREFIX = 'bot:';
-
 /** The Agent select, Model and Effort, and the Worktree name input of the dispatch dialogs. */
-export function DispatchFields({ f, agents, paired, disabled, hideName, labels, bots = [], bot, onBot, note }: Props) {
-  const pick = (value: string): void => {
-    if (value.startsWith(BOT_PREFIX)) {
-      onBot?.(value.slice(BOT_PREFIX.length));
-      return;
-    }
-    onBot?.(undefined);
-    f.setAgent(value);
-  };
-  const agentOptions = agents.map((a) => (
-    <option key={a} value={a}>
-      {labels?.get(a) ?? a}
-    </option>
-  ));
-  const withBots = bots.length > 0 && !paired;
+export function DispatchFields({ f, agents, paired, disabled, hideName, labels, note }: Props) {
   const agent = (
     <>
       <label className="field-label" htmlFor="dp-agent">
         Agent
       </label>
-      <select id="dp-agent" value={bot ? `${BOT_PREFIX}${bot}` : f.agent} disabled={disabled} onChange={(e) => pick(e.target.value)}>
-        {withBots ? <optgroup label="Agents">{agentOptions}</optgroup> : agentOptions}
-        {withBots ? (
-          <optgroup label="Orca bots">
-            {bots.map((o) => (
-              <option key={o.key} value={`${BOT_PREFIX}${o.key}`} title={o.hint}>
-                {o.paused ? `${o.label} (paused)` : o.label}
-              </option>
-            ))}
-          </optgroup>
-        ) : null}
+      <select id="dp-agent" value={f.agent} disabled={disabled} onChange={(e) => f.setAgent(e.target.value)}>
+        {agents.map((a) => (
+          <option key={a} value={a}>
+            {labels?.get(a) ?? a}
+          </option>
+        ))}
       </select>
       {note ? <span className="muted small">{note}</span> : null}
     </>
@@ -112,9 +85,9 @@ export function DispatchFields({ f, agents, paired, disabled, hideName, labels, 
     return (
       <>
         {agent}
-        {bot ? null : <ModelFields agent={f.agent} m={f.m} />}
-        {hideName || bot ? null : name}
-        {hideName || bot ? null : nameNote}
+        <ModelFields agent={f.agent} m={f.m} />
+        {hideName ? null : name}
+        {hideName ? null : nameNote}
       </>
     );
   }

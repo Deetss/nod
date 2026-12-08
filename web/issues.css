@@ -1021,6 +1021,14 @@ html[data-density='compact'] .filter-row .dd-btn > svg {
 
 .dispatch-dialog {
   width: min(560px, calc(100vw - 32px));
+  /* A fixed top, so switching between New worker and Orca bot only moves what is below the switch. */
+  align-self: flex-start;
+  margin-top: 44px;
+}
+
+.dispatch-dialog .dp-mode {
+  align-self: flex-start;
+  margin-bottom: 8px;
 }
 
 /* Model and Effort side by side under Agent (docs/design/dispatch-model-spec.md) */

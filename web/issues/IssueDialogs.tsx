@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEventHandler } from 'react';
 import type { CloseReason, IssueLabel, RepoMeta } from '../../shared/issue-types';
 import type { BulkFailure } from '../../shared/bulk';
-import { dispatchPrompt, worktreeName, type OrcaDispatchRequest } from '../../shared/orca';
+import { botDispatchPrompt, dispatchPrompt, worktreeName, type OrcaDispatchRequest } from '../../shared/orca';
+import type { TargetOption } from '../../shared/orca-bots';
 import { DispatchFields, useDispatchFields } from '../orca/DispatchFields';
+import { BotSelect, DispatchModeSwitch, loadDispatchMode, saveDispatchMode, type DispatchMode } from '../orca/DispatchMode';
 import { useHostAgents, useOrcaBotChoices } from '../orca/useDispatchTargets';
 import { HostFallback, NewWorktreeRow, useWorktreeHost } from '../orca/HostPicker';
 import { useHostChoice } from '../orca/OrcaContext';
 import { ReuseChoice, useIdleWorktree } from '../orca/ReuseChoice';
-import { bot } from '../org-settings';
+import { bot, orcaBot } from '../org-settings';
 import { Btn, KeyCap } from '../ui';
 import { AppDialog } from '../AppDialog';
 import { CircleCheckIcon, CircleDotIcon, LabelChip, SlashCircleIcon } from './parts';
@@ -330,6 +332,13 @@ interface DispatchDialogProps {
   onHandoff?: (h: { bot: string; clientId?: string; prompt: string }) => void;
 }
 
+/** The bot bot mode starts on: the Settings default bot on this computer when Orca lists it, else the first. */
+function preferredBot(options: readonly TargetOption[], name: string): TargetOption | undefined {
+  const want = name.trim().toLowerCase();
+  const named = want ? options.find((o) => o.target.kind === 'orca' && !o.target.clientId && o.target.name.toLowerCase() === want) : undefined;
+  return named ?? options[0];
+}
+
 export function DispatchDialog(p: DispatchDialogProps) {
   const { repo, number, title, url } = p.issue;
   const idle = useIdleWorktree(p.pr?.id);
@@ -338,14 +347,26 @@ export function DispatchDialog(p: DispatchDialogProps) {
   const wh = useWorktreeHost(useHostChoice(repo));
   const agents = useHostAgents(reusing ? idle.host : wh.host, p.agents);
   const f = useDispatchFields(agents.ids, p.pr?.name ?? worktreeName(number, title), agents.preferred);
-  const bots = useOrcaBotChoices(p.onHandoff !== undefined);
+  const canHand = p.onHandoff !== undefined;
+  const bots = useOrcaBotChoices(canHand);
+  const pickable = bots.options.filter((o) => !o.paused);
+  const [wantMode, setWantMode] = useState<DispatchMode>(() => (canHand ? loadDispatchMode() : 'worker'));
+  // Bot mode needs a bot to pick; until Orca lists one the worker form shows.
+  const mode: DispatchMode = wantMode === 'bot' && pickable.length > 0 ? 'bot' : 'worker';
   const [botKey, setBotKey] = useState<string>();
-  const bot = bots.options.find((o) => o.key === botKey);
-  const handTo = bot?.target.kind === 'orca' ? bot.target : undefined;
+  const bot = pickable.find((o) => o.key === botKey) ?? preferredBot(pickable, orcaBot());
+  const handTo = mode === 'bot' && bot?.target.kind === 'orca' ? bot.target : undefined;
   const [baseBranch, setBaseBranch] = useState('');
-  const [prompt, setPrompt] = useState(() => p.pr?.prompt ?? dispatchPrompt(repo, number, title, url));
+  const template = (m: DispatchMode): string =>
+    p.pr?.prompt ?? (m === 'bot' ? botDispatchPrompt : dispatchPrompt)(repo, number, title, url);
+  const [edited, setEdited] = useState<string>();
+  const prompt = edited ?? template(mode);
   const confirm = useRef<HTMLButtonElement>(null);
   useEffect(() => confirm.current?.focus(), []);
+  const setMode = (m: DispatchMode): void => {
+    setWantMode(m);
+    saveDispatchMode(m);
+  };
 
   const base = baseBranch.trim();
   const baseOk = base === '' || /^[A-Za-z0-9._/-]{1,100}$/.test(base);
@@ -353,7 +374,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
   const ready = handTo
     ? promptOk && !p.busy
     : (reusing ? f.m.choice.valid : f.valid) && agents.ids.length > 0 && baseOk && promptOk && !p.busy;
-  const note = [agents.note, bots.note].filter(Boolean).join(' ') || undefined;
+  const botsNote = canHand && bots.options.length > 0 && pickable.length === 0 ? 'Every Orca bot is paused.' : bots.note;
   const go = () => {
     if (!ready) return;
     if (handTo) {
@@ -394,7 +415,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
           onClick={go}
         >
           {p.busy ? <span className="spinner" aria-hidden="true" /> : null}
-          {handTo ? (p.busy ? `Handing to ${handTo.name}...` : `Hand to ${handTo.name}`) : p.busy ? 'Dispatching...' : 'Dispatch'}
+          {handTo && bot ? (p.busy ? `Handing to ${bot.label}...` : `Hand to ${bot.label}`) : p.busy ? 'Dispatching...' : 'Dispatch'}
           <KeyCap>Enter</KeyCap>
         </button>,
       ]}
@@ -402,7 +423,20 @@ export function DispatchDialog(p: DispatchDialogProps) {
       <p className="muted small">
         {repoLabel(repo)} #{number}
       </p>
-      {handTo ? null : idle ? (
+      {canHand ? (
+        <>
+          <DispatchModeSwitch mode={mode} botsOff={pickable.length === 0} disabled={p.busy} onMode={setMode} />
+          {botsNote ? <span className="muted small">{botsNote}</span> : null}
+        </>
+      ) : null}
+      {handTo && bot ? (
+        <>
+          <BotSelect options={bots.options} value={bot.key} disabled={p.busy} onPick={setBotKey} />
+          <span className="muted small">
+            {handTo.name} gets this prompt in its Chat and picks where to work. Its agent and model are its own.
+          </span>
+        </>
+      ) : idle ? (
         <ReuseChoice idle={idle} reuse={reuse} onReuse={setReuse} wh={wh} busy={p.busy} />
       ) : wh.multi ? (
         <>
@@ -412,21 +446,8 @@ export function DispatchDialog(p: DispatchDialogProps) {
           <HostFallback fallback={wh.fallback} />
         </>
       ) : null}
-      <DispatchFields
-        f={f}
-        agents={agents.ids}
-        labels={agents.labels}
-        hideName={reusing}
-        bots={bots.options}
-        bot={bot?.key}
-        onBot={setBotKey}
-        note={note}
-      />
-      {handTo ? (
-        <span className="muted small">
-          {handTo.name} gets this prompt in its Chat and picks where to work. Its agent and model are its own.
-        </span>
-      ) : p.pr ? (
+      {handTo ? null : <DispatchFields f={f} agents={agents.ids} labels={agents.labels} hideName={reusing} note={agents.note} />}
+      {handTo ? null : p.pr ? (
         <>
           <label className="field-label" htmlFor="dp-head">
             Head branch
@@ -451,7 +472,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
       <label className="field-label" htmlFor="dp-prompt">
         Prompt
       </label>
-      <textarea id="dp-prompt" rows={9} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      <textarea id="dp-prompt" rows={9} value={prompt} onChange={(e) => setEdited(e.target.value)} />
       <span className="muted small">{prompt.length} / 4000</span>
       {p.error ? (
         <p className="dispatch-error" role="alert">
