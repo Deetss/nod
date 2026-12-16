@@ -374,7 +374,6 @@ export function DispatchDialog(p: DispatchDialogProps) {
   const ready = handTo
     ? promptOk && !p.busy
     : (reusing ? f.m.choice.valid : f.valid) && agents.ids.length > 0 && baseOk && promptOk && !p.busy;
-  const botsNote = canHand && bots.options.length > 0 && pickable.length === 0 ? 'Every Orca bot is paused.' : bots.note;
   const go = () => {
     if (!ready) return;
     if (handTo) {
@@ -426,7 +425,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
       {canHand ? (
         <>
           <DispatchModeSwitch mode={mode} botsOff={pickable.length === 0} disabled={p.busy} onMode={setMode} />
-          {botsNote ? <span className="muted small">{botsNote}</span> : null}
+          {bots.note ? <span className="muted small">{bots.note}</span> : null}
         </>
       ) : null}
       {handTo && bot ? (

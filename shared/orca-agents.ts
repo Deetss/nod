@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { botName, targetOptions, type BotsResponse, type TargetOption } from './orca-bots';
-import { cleanField } from './orca-message';
+import { quoteInline } from './quoted-text';
 
 /** One agent CLI Orca can start on a host, from `orca-ide agent installed --json`. */
 export interface DetectedAgent {
@@ -71,15 +71,21 @@ export function agentList(res: AgentsResponse | undefined, saved: readonly strin
 
 export interface BotChoices {
   options: TargetOption[];
-  /** Why Orca could not list its bots, for a short note under the select. */
+  /** Why no bot can be picked, or why a handoff would be refused, for a short note under the mode switch. */
   note?: string;
 }
 
-/** The bot group of the Agent select: every bot Orca lists, or a note saying why there are none. */
+/**
+ * The bots an issue can be handed to. They are the ones Hand to offers a finding, so a paired
+ * computer's bots are left out here too.
+ */
 export function botChoices(res: BotsResponse | undefined): BotChoices {
   if (!res) return { options: [] };
   if (!res.ok) return { options: [], note: `Bots unavailable: ${res.message}` };
-  return { options: targetOptions(res, '', false, '') };
+  const options = targetOptions(res, '', false, '');
+  const note =
+    options.length === 0 ? 'Orca has no bots on this computer.' : options.every((o) => o.paused) ? 'Every Orca bot is paused.' : res.handoffProblem;
+  return { options, ...(note ? { note } : {}) };
 }
 
 /** The request body of `POST /api/orca/issue-handoff`: one issue's prompt, mailed to one bot. */
@@ -95,9 +101,11 @@ export type IssueHandoff = z.infer<typeof issueHandoffBody>;
 
 export const issueUrl = (repo: string, number: number): string => `https://github.com/${repo}/issues/${number}`;
 
-/** `Issue acme/api#12: Fix the export`. */
+const SUBJECT_TITLE_MAX = 100;
+
+/** `Issue acme/api#12: "Fix the export"`. The title is quoted, since other people wrote it. */
 export const issueHandoffSubject = (h: Pick<IssueHandoff, 'repo' | 'number' | 'title'>): string =>
-  cleanField(`Issue ${h.repo}#${h.number}${h.title.trim() ? `: ${h.title.trim()}` : ''}`, 140);
+  `Issue ${h.repo}#${h.number}${h.title.trim() ? `: ${quoteInline(h.title, SUBJECT_TITLE_MAX)}` : ''}`;
 
 /** The prompt as the dialog shows it, with the issue link added when an edit removed it. */
 export function issueHandoffText(h: Pick<IssueHandoff, 'repo' | 'number' | 'prompt'>): string {

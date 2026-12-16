@@ -84,13 +84,17 @@ Dispatch with Orca (`D`, or the sidebar button) opens a dialog. It sets the agen
 
 - The Agent list is what `orca-ide agent installed` reports on the chosen host (`GET /api/orca/agents?host=`), read again when the host changes and starting on Orca's default agent there. If Orca cannot say, the dialog shows the Settings `orcaAgents` list with a short note.
 - The server checks the agent against the same list before calling Orca, so an agent the host lacks gets "Orca on <host> has no agent ..." naming the ones it has. A legacy `gemini` maps to `antigravity`. If Orca still answers "Unknown TUI agent", the error says to pick an agent Orca lists.
-- A New worker | Orca bot switch heads the dialog, and the last choice is remembered in this browser. Orca bot shows a Bot select of the bots `orca-ide bot list` reports (paused bots show but cannot be picked), starting on Settings' default bot. It hides the host row, Agent, Model, Effort, Worktree name and Base branch, swaps the prompt to one that names no worktree (unless you edited it), and the button reads Hand to <bot>. It sends one `orchestration send --to bot:<name> --type handoff` with the prompt as a body file (`POST /api/orca/issue-handoff`); the issue link is added if an edit removed it. The bot picks where to work, so Nod starts no worktree and does not run Start work. If Orca cannot list its bots, Orca bot is disabled with a note.
-
+- A New worker | Orca bot switch heads the dialog, and the last choice is remembered in this browser. Orca bot shows a Bot select of this computer's bots from `orca-ide bot list`, starting on Settings' default bot. Paused bots show but cannot be picked. Bots on paired computers are left out, because Orca refuses Nod's handoffs to them.
+- Orca bot hides the host row, Agent, Model, Effort, Worktree name and Base branch. It swaps the prompt to one that names no worktree, unless you edited it, and the button reads Hand to <bot>. The bot picks where to work, so Nod starts no worktree and does not run Start work.
+- A handoff goes the same way as one for [findings](orca.md#issue-handoffs) (`POST /api/orca/issue-handoff`). The issue link is added if an edit removed it.
+- If Orca refuses the handoff, the dialog stays open with your prompt and a plain reason. Retry is safe: the same prompt to the same bot reuses its request id, so Orca does not deliver it twice.
+- Orca bot is disabled with a note when Orca cannot list its bots, has none on this computer, or has only paused ones. A note also shows when Orca is refusing messages from Nod.
+- The phone's issue dispatch starts a worker only. It has no bot choice.
 - Dispatch creates the worktree with `orca-ide worktree create --issue <number> --agent <id> --prompt <text>`, then runs Start work (assign you, set In progress).
 - Model and Effort sit under Agent. claude offers the aliases from `claude --help`. codex offers the listed models of `codex debug models` with each model's effort levels. opencode offers the ids of `opencode models`. Every agent offers Harness default (no `--model`) and a typed id.
 - The server reads those CLIs at most once an hour.
 - A successful dispatch remembers the agent, model and effort per agent in `orca-prefs.json`. The next dialog starts there. The phone's one-tap dispatch uses the last agent with its remembered model, and says so in its confirm.
-- The prompt tells the agent to read the issue itself with `gh` and to treat its text as untrusted. The issue body is never pasted in.
+- The prompt tells the agent to read the issue itself with `gh` and to treat its text as untrusted. The title is quoted on one line and named as data, in the prompt and in a handoff's subject. The issue body is never pasted in.
 - A dispatched row shows an Orca chip until its comment count changes.
 - The server appends a wrap-up section to every dispatched prompt (`WRAP_UP` in `server/orca.ts`). When the work is done and needs nothing from you, the agent compacts its session and files the workspace as `in-review` or `completed`, marked read. When it has a question, it leaves the workspace unread with the question as the Orca comment. It never removes the worktree.
 
@@ -117,7 +121,7 @@ On the PR detail Thread, each unresolved, current inline review comment has a `F
 
 When `reviewer.login` and `reviewer.threadMarker` are set in [Settings](settings.md), a PR thread opened by that review bot becomes a finding card with a severity badge and four actions.
 
-- `b` Hand to bot sends the finding to a bot. The caret beside it picks the bot for that card. The choices are the Orca bots `orca-ide bot list` shows (read live, paired computers' bots included), then the comment bot. An Orca bot gets one `orchestration send --type handoff` message with the repo, PR, `file:line`, text and thread link. The comment bot gets a reply on the thread with the `bot.*` command. It starts on Settings, Orca agents, Default bot, else the first unpaused bot. If Orca cannot list its bots, the card and the Hand all dialog say why. It is hidden when Orca is absent and no comment bot is set.
+- `b` Hand to bot sends the finding to a bot. The caret beside it picks the bot for that card. The choices are the Orca bots `orca-ide bot list` shows (read live, this computer's bots only), then the comment bot. An Orca bot gets one `orchestration send --type handoff` message with the repo, PR, `file:line`, text and thread link. The comment bot gets a reply on the thread with the `bot.*` command. It starts on Settings, Orca agents, Default bot, else the first unpaused bot. If Orca cannot list its bots, the card and the Hand all dialog say why. It is hidden when Orca is absent and no comment bot is set.
 - `s` Dispatch sends the file and finding through the Orca Send flow, with a session picker when none is linked.
 - `c` replies, and `x` resolves or reopens.
 - A pinned banner shows `Merge blocked` with the unresolved count, or `Ready to merge`.

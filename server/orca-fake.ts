@@ -188,9 +188,9 @@ export class OrcaFake {
       if (appEnv('FIXTURE_BOTS') === 'down') throw new OrcaFakeDown();
       if (!valueOf(args, '--from') || appEnv('FIXTURE_BOTS') === 'refuse') throw new Error(NO_SENDER);
       const to = valueOf(args, '--to') ?? '';
-      if (!FIXTURE_BOTS.result.bots.some((bot) => to === `bot:${bot.name}`)) {
-        throw new Error(`error: runtime_error: There is no bot named ${to.replace('bot:', '')} on this computer.`);
-      }
+      const bot = FIXTURE_BOTS.result.bots.find((b) => to === `bot:${b.name}`);
+      if (!bot) throw new Error(`error: runtime_error: There is no bot named ${to.replace('bot:', '')} on this computer.`);
+      if (bot.paused) throw new Error(`error: runtime_error: ${bot.name} is paused, so do the work yourself.`);
       this.botSends.push({ to, subject: valueOf(args, '--subject') ?? '', bodyFile: valueOf(args, '--body-file') ?? '', args });
       return JSON.stringify({ ok: true, result: { messageId: `fixture-msg-${this.botSends.length}` } });
     }

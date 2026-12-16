@@ -33,8 +33,8 @@ const BY_HOST: Record<string, AgentsResponse> = {
 const BOTS: BotsResponse = {
   ok: true,
   bots: [
-    { name: 'Moose', agent: 'claude', paused: false, specialty: 'Triage.' },
-    { name: 'Maggie', agent: 'claude', paused: true, specialty: 'Design review.' },
+    { name: 'Fixer', agent: 'claude', paused: false, specialty: 'Triage.' },
+    { name: 'Scout', agent: 'claude', paused: true, specialty: 'Design review.' },
   ],
 };
 
@@ -65,24 +65,26 @@ async function mount(opts: { host?: string; handoff?: boolean } = {}) {
   el = document.createElement('div');
   document.body.append(el);
   root = createRoot(el);
-  await act(async () =>
-    root?.render(
-      createElement(
-        OrcaSessionsContext.Provider,
-        { value },
-        createElement(DispatchDialog, {
-          issue,
-          agents: ['claude', 'codex', 'gemini', 'opencode'],
-          busy: false,
-          error: undefined,
-          onConfirm,
-          onCancel: vi.fn(),
-          ...(opts.handoff === false ? {} : { onHandoff }),
-        }),
+  const render = (state: { busy: boolean; error?: string }) =>
+    act(async () =>
+      root?.render(
+        createElement(
+          OrcaSessionsContext.Provider,
+          { value },
+          createElement(DispatchDialog, {
+            issue,
+            agents: ['claude', 'codex', 'gemini', 'opencode'],
+            busy: state.busy,
+            error: state.error,
+            onConfirm,
+            onCancel: vi.fn(),
+            ...(opts.handoff === false ? {} : { onHandoff }),
+          }),
+        ),
       ),
-    ),
-  );
-  return { onConfirm, onHandoff };
+    );
+  await render({ busy: false });
+  return { onConfirm, onHandoff, render };
 }
 
 const select = (): HTMLSelectElement => document.body.querySelector('#dp-agent') as HTMLSelectElement;
@@ -137,12 +139,12 @@ describe('Dispatch with Orca: hand to a bot', () => {
     await mount();
     act(() => modeButton('Orca bot').click());
     expect([...botSelect()!.options].map((o) => [o.textContent, o.disabled])).toEqual([
-      ['Moose', false],
-      ['Maggie (paused)', true],
+      ['Fixer', false],
+      ['Scout (paused)', true],
     ]);
     for (const id of ['#dp-agent', '#dp-name', '#dp-base']) expect(document.body.querySelector(id)).toBeNull();
     expect(document.body.textContent).not.toContain('Effort');
-    expect(primary().textContent).toContain('Hand to Moose');
+    expect(primary().textContent).toContain('Hand to Fixer');
   });
 
   it('swaps to the bot prompt, which names no worktree, and hands it to the bot', async () => {
@@ -153,16 +155,41 @@ describe('Dispatch with Orca: hand to a bot', () => {
     expect(textarea().value).toContain('Decide where the work belongs');
     act(() => primary().click());
     expect(onConfirm).not.toHaveBeenCalled();
-    expect(onHandoff).toHaveBeenCalledWith({ bot: 'Moose', prompt: expect.stringContaining(issue.url) as string });
+    expect(onHandoff).toHaveBeenCalledWith({ bot: 'Fixer', prompt: expect.stringContaining(issue.url) as string });
+  });
+
+  const type = (text: string): void =>
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      set.call(textarea(), text);
+      textarea().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  it('keeps the typed prompt and the bot after a refusal, and sends the same thing on retry', async () => {
+    const { onHandoff, render } = await mount();
+    act(() => modeButton('Orca bot').click());
+    type('My own words');
+    act(() => primary().click());
+    await render({ busy: true });
+    expect(primary().disabled).toBe(true);
+    await render({ busy: false, error: 'Orca is refusing messages from Nod. Update Nod, then retry.' });
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('Orca is refusing messages from Nod. Update Nod, then retry.');
+    expect(textarea().value).toBe('My own words');
+    act(() => primary().click());
+    expect(onHandoff.mock.calls).toEqual([[{ bot: 'Fixer', prompt: 'My own words' }], [{ bot: 'Fixer', prompt: 'My own words' }]]);
+  });
+
+  it('disables Orca bot with a note when no bot on this computer can take it', async () => {
+    const lint = { name: 'Lint', agent: 'claude', paused: false, specialty: '', client: { id: 'c-1', name: 'workstation' } };
+    mocks.bots.mockResolvedValue({ ok: true, bots: [lint] });
+    await mount();
+    expect(modeButton('Orca bot').disabled).toBe(true);
+    expect(document.body.textContent).toContain('Orca has no bots on this computer.');
   });
 
   it('keeps an edited prompt when the mode changes', async () => {
     await mount();
-    act(() => {
-      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
-      set.call(textarea(), 'My own words');
-      textarea().dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    type('My own words');
     act(() => modeButton('Orca bot').click());
     expect(textarea().value).toBe('My own words');
   });

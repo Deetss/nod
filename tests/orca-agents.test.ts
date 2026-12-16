@@ -78,7 +78,7 @@ describe('Orca.installedAgents', () => {
       if (args[0] === '--help') return '';
       throw new Error('Orca environment laptop is not reachable');
     });
-    expect(await o.installedAgents('laptop')).toEqual({ ok: false, host: 'laptop', message: 'Orca environment laptop is not reachable' });
+    expect(await o.installedAgents('laptop')).toEqual({ ok: false, host: 'laptop', message: 'Orca did not return its agent list. The log has the reason.' });
     expect(await o.agentFor('codex', 'laptop')).toEqual({ ok: true, agent: 'codex' });
   });
 });
@@ -115,16 +115,31 @@ describe('agentList', () => {
 
 describe('botChoices', () => {
   it('lists each bot as a handoff target, and says why when Orca cannot', () => {
-    const ok = botChoices({ ok: true, bots: [{ name: 'Moose', agent: 'claude', paused: false, specialty: 'Triage.' }] });
-    expect(ok.options.map((o) => [o.label, o.target])).toEqual([['Moose', { kind: 'orca', name: 'Moose' }]]);
+    const ok = botChoices({ ok: true, bots: [{ name: 'Fixer', agent: 'claude', paused: false, specialty: 'Triage.' }] });
+    expect(ok.options.map((o) => [o.label, o.target])).toEqual([['Fixer', { kind: 'orca', name: 'Fixer' }]]);
     expect(botChoices({ ok: false, message: 'Orca is not reachable.' })).toEqual({ options: [], note: 'Bots unavailable: Orca is not reachable.' });
+  });
+
+  it('leaves out bots on paired computers, and says so when no bot is left', () => {
+    const remote = { name: 'Lint', agent: 'claude', paused: false, specialty: '', client: { id: 'c-1', name: 'workstation' } };
+    const none = { options: [], note: 'Orca has no bots on this computer.' };
+    expect(botChoices({ ok: true, bots: [remote] })).toEqual(none);
+    expect(botChoices({ ok: true, bots: [] })).toEqual(none);
+  });
+
+  it('says when every bot is paused, and passes on a route that Orca refuses', () => {
+    const fixer = { name: 'Fixer', agent: 'claude', paused: false, specialty: '' };
+    expect(botChoices({ ok: true, bots: [{ ...fixer, paused: true }] }).note).toBe('Every Orca bot is paused.');
+    const refused = botChoices({ ok: true, bots: [fixer], handoffProblem: 'Orca is refusing messages from Nod.' });
+    expect(refused.options).toHaveLength(1);
+    expect(refused.note).toBe('Orca is refusing messages from Nod.');
   });
 });
 
 describe('issue handoff text', () => {
   it('keeps the prompt and adds the issue link only when an edit removed it', () => {
     const h = { repo: 'acme-co/acme-api', number: 42, title: 'Fix export', prompt: 'Work on it.' };
-    expect(issueHandoffSubject(h)).toBe('Issue acme-co/acme-api#42: Fix export');
+    expect(issueHandoffSubject(h)).toBe('Issue acme-co/acme-api#42: "Fix export"');
     expect(issueHandoffText(h)).toBe('Work on it.\n\nIssue: https://github.com/acme-co/acme-api/issues/42');
     const linked = { ...h, prompt: 'See https://github.com/acme-co/acme-api/issues/42' };
     expect(issueHandoffText(linked)).toBe(linked.prompt);
@@ -178,8 +193,54 @@ describe('agent and handoff routes', () => {
     const sent = s.orca.fake!.botSends[0]!;
     expect(sent.to).toBe('bot:Keeper');
     expect(sent.args).toContain('handoff');
-    expect(sent.subject).toBe('Issue acme-co/acme-api#412: Fix export');
+    expect(sent.subject).toBe('Issue acme-co/acme-api#412: "Fix export"');
     expect(await readFile(sent.bodyFile, 'utf8')).toBe('Triage it.\n\nIssue: https://github.com/acme-co/acme-api/issues/412\n');
+  });
+
+  const handoff = { repo: 'acme-co/acme-api', number: 412, title: 'Fix export', bot: 'Keeper', prompt: 'Triage it.' };
+  const errorOf = async (res: Response) => ((await res.json()) as { error: string }).error;
+
+  it('refuses a paused bot and a bot on a paired computer with a plain reason', async () => {
+    const s = await setup();
+    const paused = await s.post('issue-handoff', { ...handoff, bot: 'Scout' });
+    expect(paused.status).toBe(502);
+    expect(await errorOf(paused)).toBe('Scout is paused. Unpause it in Orca, or pick another bot.');
+    const remote = await s.post('issue-handoff', { ...handoff, clientId: 'client-fixture-1' });
+    expect(await errorOf(remote)).toBe('Nod can only hand off to bots on this computer. Pick another bot.');
+    expect(s.orca.fake!.botSends).toHaveLength(0);
+  });
+
+  it('sends as Nod and reuses the request id on a retry, with the whole prompt both times', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'nod-agents-'));
+    const sends: string[][] = [];
+    const bodies: string[] = [];
+    let fail = true;
+    const exec: OrcaExec = async (_bin, args) => {
+      if (args[0] !== 'orchestration') return '';
+      sends.push(args);
+      bodies.push(await readFile(args[args.indexOf('--body-file') + 1]!, 'utf8'));
+      if (fail) throw new Error('error: no_active_sender_terminal: Could not determine the calling terminal.');
+      return '{"ok":true}';
+    };
+    const orca = new Orca({ exec, candidates: ['orca-ide'], log: () => undefined });
+    const app = createApp({ provider: new FixtureProvider(), port: PORT, token: TOKEN, orca, dispatchDir: dir });
+    const headers = { 'content-type': 'application/json', host: `127.0.0.1:${PORT}`, origin: ORIGIN, 'x-nod-token': TOKEN };
+    const send = (h: object) => app.request(`${ORIGIN}/api/orca/issue-handoff`, { method: 'POST', headers, body: JSON.stringify(h) });
+    const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+
+    const refused = await send(handoff);
+    expect(refused.status).toBe(502);
+    expect(await errorOf(refused)).toBe('Orca is refusing messages from Nod. Update Nod, then retry.');
+    fail = false;
+    expect((await send(handoff)).status).toBe(200);
+    expect((await send({ ...handoff, prompt: 'Something else.' })).status).toBe(200);
+
+    expect(sends.map((a) => value(a, '--from'))).toEqual(['nod', 'nod', 'nod']);
+    const [first, retry, other] = sends.map((a) => value(a, '--retry-request'));
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(retry).toBe(first);
+    expect(other).not.toBe(first);
+    expect(bodies[1]).toBe(bodies[0]);
   });
 
   it('rejects a handoff with a bad bot name', async () => {

@@ -88,6 +88,15 @@ Settings, Orca messages has one global box (default on) and a per-repo Default, 
 - `POST /api/orca/open` switches to the session's terminal. `POST /api/orca/choose` and `POST /api/orca/prefs` store the choice and the switch.
 - All Orca writes sit behind the token and Origin guard.
 
+## Issue handoffs
+
+Dispatch with Orca can hand an issue to a bot on this computer instead of starting a worker ([Issues](issues.md#dispatch-with-orca)). Issues and findings share one send path.
+
+- Nod sends one `orchestration send --from nod --to bot:<name> --type handoff`, with the prompt as a body file and none of the `ORCA_` variables it was started with.
+- Every message carries a `--retry-request` id. A retry of the same text to the same bot reuses the id, so Orca replays its first answer instead of delivering twice.
+- `GET /api/orca/bots` also checks the route with a bot name that does not exist, and reports `handoffProblem` when Orca would refuse Nod.
+- A failure shows a plain reason. The log has Orca's own text.
+
 ## Fixture mode
 
 Fixture mode uses an in-memory Orca stand-in with synthetic sessions and records sends in memory (`GET /api/orca/fixture-sends`, each with its host). It has two paired hosts: `laptop`, online with sessions of its own, and `desktop`, offline. `NOD_FIXTURE_SESSIONS=hosts` adds `review-365` and `crew-310` on `laptop`, so #365's Send to list spans two hosts. `NOD_FIXTURE_SESSIONS=idle` leaves #365's worktree with no agent, so its dispatch offers reuse. `agent installed` lists claude, codex, antigravity and opencode on `local` and only claude and codex on `laptop`; `NOD_FIXTURE_AGENTS=down` makes it fail, so the dispatch dialog shows the Settings list. `NOD_FIXTURE_DESKTOP_UP_S=<seconds>` keeps `desktop` online for that long after start with `webhooks-373` on #373, so its chip can be seen going offline. Put `fixture-down`, `fixture-exited`, `fixture-blocked`, `fixture-unconfirmed` or `fixture-echo` (unconfirmed by Orca, confirmed from the terminal) in a message to see each result.
