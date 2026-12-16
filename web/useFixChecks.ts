@@ -243,8 +243,10 @@ export function useFixChecks(o: Options): { controls: FixControls | undefined; d
   );
 
   // The status line lasts until the set of failing checks changes or another PR opens.
-  const status =
+  const current =
     recorded && recorded.prId === prId && recorded.key === failingKey(failing) ? recorded.status : undefined;
+  // An open dialog can still retry, so a failure shows on the PR only once it closes.
+  const status = dialog && current && !current.ok ? undefined : current;
 
   if (!detail || !fixable) return { controls: undefined, dialogs: undefined };
   return {

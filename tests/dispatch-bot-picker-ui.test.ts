@@ -179,6 +179,27 @@ describe('Dispatch with Orca: hand to a bot', () => {
     expect(onHandoff.mock.calls).toEqual([[{ bot: 'Fixer', prompt: 'My own words' }], [{ bot: 'Fixer', prompt: 'My own words' }]]);
   });
 
+  it('says a known refusal once: as a note before a send, as the error after it', async () => {
+    const refused = 'Orca is refusing messages from Nod. Update Nod, then retry.';
+    mocks.bots.mockResolvedValue({ ...BOTS, handoffProblem: refused });
+    const { render } = await mount();
+    act(() => modeButton('Orca bot').click());
+    const times = (): number => (document.body.textContent ?? '').split(refused).length - 1;
+    expect(times()).toBe(1);
+    expect(document.body.querySelector('[role="alert"]')).toBeNull();
+    await render({ busy: false, error: refused });
+    expect(times()).toBe(1);
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(refused);
+  });
+
+  it('says what the bot decides and that the issue stays as it is', async () => {
+    await mount();
+    act(() => modeButton('Orca bot').click());
+    expect(document.body.textContent).toContain(
+      'Fixer gets this prompt in its Chat. It picks the worktree, agent and model. Nod leaves the issue status and assignees as they are.',
+    );
+  });
+
   it('disables Orca bot with a note when no bot on this computer can take it', async () => {
     const lint = { name: 'Lint', agent: 'claude', paused: false, specialty: '', client: { id: 'c-1', name: 'workstation' } };
     mocks.bots.mockResolvedValue({ ok: true, bots: [lint] });
@@ -191,6 +212,8 @@ describe('Dispatch with Orca: hand to a bot', () => {
     await mount();
     type('My own words');
     act(() => modeButton('Orca bot').click());
+    expect(textarea().value).toBe('My own words');
+    act(() => modeButton('New worker').click());
     expect(textarea().value).toBe('My own words');
   });
 

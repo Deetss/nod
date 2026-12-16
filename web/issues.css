@@ -1026,14 +1026,17 @@ html[data-density='compact'] .filter-row .dd-btn > svg {
   margin-top: 44px;
 }
 
-/* Both modes keep one width whether or not the worker form scrolls. */
-.dispatch-dialog .app-dialog-body {
-  scrollbar-gutter: stable;
-}
-
+/* Equal fixed columns, so the bold active label does not move the divider. */
 .dispatch-dialog .dp-mode {
+  display: inline-grid;
+  grid-template-columns: repeat(2, 128px);
   align-self: flex-start;
   margin-bottom: 8px;
+}
+
+.dispatch-dialog .dp-mode button:disabled:not(.is-active) {
+  color: var(--fgColor-disabled);
+  cursor: not-allowed;
 }
 
 /* Model and Effort side by side under Agent (docs/design/dispatch-model-spec.md) */

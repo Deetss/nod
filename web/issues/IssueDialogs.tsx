@@ -439,14 +439,15 @@ export function DispatchDialog(p: DispatchDialogProps) {
       {canHand ? (
         <>
           <DispatchModeSwitch mode={mode} botsOff={pickable.length === 0} disabled={p.busy} onMode={setMode} />
-          {bots.note ? <span className="muted small">{bots.note}</span> : null}
+          {bots.note && !(handTo && p.error) ? <span className="muted small">{bots.note}</span> : null}
         </>
       ) : null}
       {handTo && bot ? (
         <>
           <BotSelect options={bots.options} value={bot.key} disabled={p.busy} onPick={setBotKey} />
           <span className="muted small">
-            {handTo.name} gets this prompt in its Chat and picks where to work. Its agent and model are its own.
+            {handTo.name} gets this prompt in its Chat. It picks the worktree, agent and model.
+            {p.pr ? null : ' Nod leaves the issue status and assignees as they are.'}
           </span>
         </>
       ) : idle ? (

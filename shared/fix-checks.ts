@@ -161,7 +161,7 @@ export type FixStatus = { ok: boolean; text: string };
 export const botStatus = (n: number, b: BotSettings): FixStatus => ({ ok: true, text: `${b.name} asked to fix ${checksNoun(n)}` });
 export const orcaStatus = (worktree: string): FixStatus => ({ ok: true, text: `Orca worktree ${worktree} started` });
 export const handedStatus = (name: string): FixStatus => ({ ok: true, text: `Handed to ${name}` });
-export const failedStatus: FixStatus = { ok: false, text: 'Fix request failed. Try again from Fix' };
+export const failedStatus: FixStatus = { ok: false, text: 'Fix request failed. Try again from Fix failing' };
 
 /** Stable key for the failing set; the status line ends when it changes. */
 export const failingKey = (failing: readonly CheckItem[]): string => failing.map((c) => c.name).sort().join('\n');

@@ -97,4 +97,14 @@ describe('Fix failing handed to an Orca bot', () => {
     const [first, second] = mocks.handoff.mock.calls;
     expect(second).toEqual(first);
   });
+
+  it('shows a failure on the PR only after the dialog closes, naming the Fix failing button', async () => {
+    mocks.handoff.mockRejectedValueOnce(new Error(REFUSED));
+    const s = await openBotMode();
+    await press();
+    expect(s.status()).toBeUndefined();
+    act(() => [...document.body.querySelectorAll<HTMLButtonElement>('.dispatch-dialog button')].find((b) => b.textContent?.startsWith('Cancel'))?.click());
+    expect(query('.dispatch-dialog')).toBeNull();
+    expect(s.status()).toEqual({ ok: false, text: 'Fix request failed. Try again from Fix failing' });
+  });
 });

@@ -119,12 +119,18 @@ describe('phone fix sheet rows match the desktop FixMenu', () => {
   ];
   for (const [name, mode, orca] of cases) {
     it(name, () => {
-      const rows = fixRowsFor({ mode, orca, busy: false, disabled: undefined });
+      const rows = fixRowsFor({ mode, orca, busy: false, workerOnly: true, disabled: undefined });
       expect(shown(phoneFixItems({ mode, orca, writesOff: false, busy: false }))).toEqual(
         rows.map((r) => ({ title: r.title, sub: r.sub, disabled: r.disabled })),
       );
     });
   }
+
+  it('failing checks: only the desktop row offers an Orca bot', () => {
+    const sub = (rows: { title: string; sub?: string }[]) => rows.find((r) => r.title === 'Dispatch with Orca')?.sub;
+    expect(sub(fixRowsFor({ mode: 'checks', orca: 'ready', busy: false, disabled: undefined }))).toBe('A new worker or an Orca bot');
+    expect(sub(shown(phoneFixItems({ mode: 'checks', orca: 'ready', writesOff: false, busy: false })))).toBe('New worktree on the PR branch');
+  });
 
   it('conflicts: Orca first, the bot disabled with its reason', () => {
     expect(shown(phoneFixItems({ mode: 'conflicts', orca: 'ready', writesOff: false, busy: false }))).toEqual([
