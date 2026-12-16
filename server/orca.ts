@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -7,42 +6,22 @@ import { repoName } from '../shared/repo-name';
 import { parseBotList, type BotsResponse } from '../shared/orca-bots';
 import { DEFAULT_SETTINGS, type Settings } from '../shared/settings';
 import { dispatchArgs, launchArgs, parseCreated, type DispatchBody, type DispatchResult } from './orca-dispatch';
+import { execBinary, OrcaUnavailable, timedOut, type OrcaExec } from './orca-exec';
 import { OrcaFake } from './orca-fake';
+import { botListFailure, botSendArgs, HandoffIds, handoffFailure, outcomeLost, probeArgs, probeProblem } from './orca-handoff';
+
+export { execBinary, OrcaUnavailable, timedOut, type OrcaExec };
 
 const DETECT_TTL_MS = 60_000;
 const REPO_TTL_MS = 10 * 60_000;
 const SPAWN_TIMEOUT_MS = 60_000;
 const ERROR_MAX = 300;
-const RAW_ERROR_MAX = 4000;
+const DISPATCH_TIMEOUT = 'Not confirmed: Orca did not answer in time. Check Orca for a new session before you retry.';
 
 export interface OrcaStatus {
   available: boolean;
   agents: string[];
 }
-
-/** Runs a binary with an argument array and no shell. Resolves stdout. */
-export type OrcaExec = (bin: string, args: string[], timeoutMs: number) => Promise<string>;
-
-export const execBinary: OrcaExec = (bin, args, timeoutMs) =>
-  new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) {
-        const text = (stderr || stdout || err.message).trim().slice(0, RAW_ERROR_MAX);
-        return reject(Object.assign(new Error(text), { timedOut: err.killed === true }));
-      }
-      resolve(stdout);
-    });
-  });
-
-/** The CLI is not installed or Orca is not running. */
-export class OrcaUnavailable extends Error {
-  constructor() {
-    super('Orca is not available');
-  }
-}
-
-/** True when `execBinary` killed the command at its timeout, so the outcome is unknown. */
-export const timedOut = (e: unknown): boolean => (e as { timedOut?: boolean } | undefined)?.timedOut === true;
 
 /** The argument array for one host. `local` is this hub's own Orca and takes no flag. */
 export const hostArgs = (args: readonly string[], host: string): string[] =>
@@ -99,37 +78,13 @@ export interface OrcaOptions {
 }
 
 const BOT_TIMEOUT_MS = 15_000;
+const ROUTE_OK_MS = 10 * 60_000;
+const ROUTE_BAD_MS = 60_000;
 
 /** A bot on this computer, or on the paired computer `clientId`. */
 export interface BotAddress {
   name: string;
   clientId?: string;
-}
-
-/** `orca-ide orchestration send` arguments for a handoff to one bot. Every value is its own entry. */
-export function botSendArgs(to: BotAddress, subject: string, bodyFile: string): string[] {
-  return [
-    'orchestration',
-    'send',
-    '--to',
-    `bot:${to.name}`,
-    ...(to.clientId ? ['--on-client', to.clientId] : []),
-    '--type',
-    'handoff',
-    '--subject',
-    subject,
-    '--body-file',
-    bodyFile,
-    '--json',
-  ];
-}
-
-/** Why a bot call failed, worded for the person who clicked. */
-export function botFailure(e: unknown): string {
-  if (e instanceof OrcaUnavailable) return 'Orca is not reachable. Start Orca, or check that orca-ide is installed.';
-  if (timedOut(e)) return 'Orca did not answer in time.';
-  if (e instanceof SyntaxError) return 'Orca answered with something other than a bot list.';
-  return cliErrorMessage(e instanceof Error ? e.message : '');
 }
 
 /** Finds the `orca-ide` binary, maps issue repos to Orca repos per host, and starts worktrees. */
@@ -145,12 +100,15 @@ export class Orca {
   private bin: string | undefined;
   private detecting: Promise<string | undefined> | undefined;
   private checkedAt = -Infinity;
+  private route: { until: number; problem: Promise<string | undefined> } | undefined;
+  private readonly handoffs: HandoffIds;
   private readonly repos = new Map<string, { map: Map<string, string>; at: number }>();
 
   constructor(opts: OrcaOptions = {}) {
     this.exec = opts.exec ?? execBinary;
     this.candidates = opts.candidates ?? [join(homedir(), '.local', 'bin', 'orca-ide'), 'orca-ide'];
     this.now = opts.now ?? Date.now;
+    this.handoffs = new HandoffIds(this.now);
     this.fixtures = opts.fixtures ?? false;
     this.settings = opts.settings ?? DEFAULT_SETTINGS;
     this.log = opts.log ?? ((line) => console.log(line));
@@ -223,31 +181,73 @@ export class Orca {
       return { ok: true, ...parseCreated(out, b.name) };
     } catch (e) {
       if (e instanceof OrcaUnavailable) return { ok: false, message: e.message };
+      this.logRaw('dispatch failed', e);
+      if (timedOut(e)) return { ok: false, message: DISPATCH_TIMEOUT };
       const message = cliErrorMessage(e instanceof Error ? e.message : '');
-      this.log(`[orca] dispatch failed: ${message}`);
       return { ok: false, message: `Dispatch failed: ${message}` };
     }
   }
 
-  /** This computer's Orca bots and its paired computers' bots. Never throws. */
+  /** This computer's Orca bots and its paired computers' bots, with any problem handing work to them. Never throws. */
   async bots(): Promise<BotsResponse> {
+    const [list, handoffProblem] = await Promise.all([this.botList(), this.handoffProblem()]);
+    return list.ok && handoffProblem ? { ...list, handoffProblem } : list;
+  }
+
+  private async botList(): Promise<BotsResponse> {
     try {
       return { ok: true, bots: parseBotList(await this.cli(['bot', 'list', '--json'], BOT_TIMEOUT_MS, LOCAL_HOST)) };
     } catch (e) {
-      return { ok: false, message: botFailure(e) };
+      this.logRaw('bot list failed', e);
+      return { ok: false, message: botListFailure(e) };
     }
   }
 
-  /** Mails one bot's Chat a handoff whose body is the file at `bodyFile`. Never throws. */
-  async sendToBot(to: BotAddress, subject: string, bodyFile: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  /**
+   * Why Orca would refuse a handoff, or undefined when the route works or Orca cannot say. Asked again
+   * after ten minutes, so an Orca update that breaks the route shows before the next handoff.
+   */
+  handoffProblem(): Promise<string | undefined> {
+    if (!this.route || this.now() >= this.route.until) {
+      const route = { until: this.now() + ROUTE_OK_MS, problem: this.probeRoute() };
+      this.route = route;
+      void route.problem.then((problem) => {
+        if (problem) route.until = this.now() + ROUTE_BAD_MS;
+      });
+    }
+    return this.route.problem;
+  }
+
+  private async probeRoute(): Promise<string | undefined> {
     try {
-      await this.cli(botSendArgs(to, subject, bodyFile), BOT_TIMEOUT_MS, LOCAL_HOST);
+      await this.cli(probeArgs(), BOT_TIMEOUT_MS, LOCAL_HOST);
+      return undefined;
+    } catch (e) {
+      const problem = probeProblem(e);
+      if (problem) this.logRaw('handoff route check failed', e);
+      return problem;
+    }
+  }
+
+  /** Mails one bot's Chat a handoff. `text` is the body, which Orca reads from `bodyFile`. Never throws. */
+  async sendToBot(to: BotAddress, subject: string, text: string, bodyFile: string): Promise<{ ok: true } | { ok: false; message: string }> {
+    // Orca carries mail to another computer only for an agent that can take the reply.
+    if (to.clientId) return { ok: false, message: 'Nod can only hand off to bots on this computer. Pick another bot.' };
+    const key = JSON.stringify([to.name, subject, text]);
+    try {
+      await this.cli(botSendArgs(to.name, subject, bodyFile, this.handoffs.take(key)), BOT_TIMEOUT_MS, LOCAL_HOST);
+      this.handoffs.sent(key);
       return { ok: true };
     } catch (e) {
-      const message = botFailure(e);
-      this.log(`[orca] bot handoff to ${to.name} failed: ${message}`);
-      return { ok: false, message };
+      if (outcomeLost(e)) this.handoffs.drop(key);
+      this.logRaw(`bot handoff to ${to.name} failed`, e);
+      return { ok: false, message: handoffFailure(e, to.name) };
     }
+  }
+
+  /** One log line with Orca's whole error. */
+  private logRaw(what: string, e: unknown): void {
+    this.log(`[orca] ${what}: ${JSON.stringify(e instanceof Error ? e.message : String(e))}`);
   }
 
   /** Starts an agent in an existing worktree on `host`. `name` is the worktree's name for the result. */
@@ -262,8 +262,9 @@ export class Orca {
       return { ok: true, worktree: name, worktreeId };
     } catch (e) {
       if (e instanceof OrcaUnavailable) return { ok: false, message: e.message };
+      this.logRaw('launch failed', e);
+      if (timedOut(e)) return { ok: false, message: DISPATCH_TIMEOUT };
       const message = cliErrorMessage(e instanceof Error ? e.message : '');
-      this.log(`[orca] launch failed: ${message}`);
       return { ok: false, message: `Dispatch failed: ${message}` };
     }
   }

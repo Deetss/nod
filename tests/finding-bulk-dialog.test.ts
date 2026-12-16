@@ -39,7 +39,7 @@ const ORCA: TargetOption[] = targetOptions(
 );
 const COMMENT = ORCA.find((o) => o.key === 'comment') as TargetOption;
 
-function show(phone: boolean, opts: { target?: TargetOption; botsError?: string; onPick?: (k: string) => void } = {}) {
+function show(phone: boolean, opts: { target?: TargetOption; targets?: TargetOption[]; botsError?: string; onPick?: (k: string) => void } = {}) {
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
   const host = document.createElement('div');
@@ -50,7 +50,7 @@ function show(phone: boolean, opts: { target?: TargetOption; botsError?: string;
         rows: [row(1), row(2, false)],
         busy: false,
         target: 'target' in opts ? opts.target : COMMENT,
-        targets: ORCA,
+        targets: opts.targets ?? ORCA,
         botsError: opts.botsError,
         onPick: opts.onPick ?? vi.fn(),
         phone,
@@ -108,9 +108,14 @@ describe('Hand all confirm', () => {
   });
 
   it('says why Orca bots are missing and will not confirm without a bot', () => {
-    const { onConfirm } = show(false, { target: undefined, botsError: 'Orca is not reachable.' });
+    const { onConfirm } = show(false, { target: undefined, targets: [], botsError: 'Orca is not reachable.' });
     expect(document.querySelector('[role="alert"]')?.textContent).toBe('Orca bots unavailable: Orca is not reachable.');
     act(() => button(/Hand 1 to a bot/).click());
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('does not call listed bots unavailable when Orca only refuses the handoff', () => {
+    show(false, { target: ORCA[0], botsError: 'Orca is refusing messages from Nod.' });
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Orca is refusing messages from Nod.');
   });
 });

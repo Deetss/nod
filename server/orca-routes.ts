@@ -172,8 +172,9 @@ export function registerOrcaRoutes(app: Hono, mutating: Hono, deps: OrcaRouteDep
     const parsed = botHandoffBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Bad request' }, 400);
     const h = parsed.data;
-    const file = await writeBriefFile(handoffText(h), deps.dispatchDir);
-    const res = await deps.orca.sendToBot({ name: h.bot, ...(h.clientId ? { clientId: h.clientId } : {}) }, handoffSubject(h), file);
+    const text = handoffText(h);
+    const file = await writeBriefFile(text, deps.dispatchDir);
+    const res = await deps.orca.sendToBot({ name: h.bot, ...(h.clientId ? { clientId: h.clientId } : {}) }, handoffSubject(h), text, file);
     return res.ok ? c.json(res) : c.json({ error: res.message }, 502);
   });
 

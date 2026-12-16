@@ -108,7 +108,12 @@ const FIXTURE_BOTS = {
   },
 };
 
-/** `NOD_FIXTURE_BOTS=down`: the bot calls fail as if Orca were not running. */
+/** What real Orca says to a send that names no sender, as every send from outside an Orca terminal does without `--from`. */
+const NO_SENDER =
+  'error: no_active_sender_terminal: Could not determine the calling terminal for this orchestration command. ' +
+  "Pass --from with your own terminal's handle, or run the command inside a live Orca terminal with ORCA_TERMINAL_HANDLE set.";
+
+/** `NOD_FIXTURE_BOTS=down`: the bot calls fail as if Orca were not running. `refuse`: the list works and every send is refused. */
 class OrcaFakeDown extends Error {
   constructor() {
     super('Orca is not running');
@@ -125,7 +130,7 @@ export interface FakeBotSend {
 export class OrcaFake {
   /** Every `terminal send` the fake received. Memory only. */
   readonly sends: FakeSend[] = [];
-  /** Every `orchestration send` to a bot. */
+  /** Every `orchestration send` a bot took. */
   readonly botSends: FakeBotSend[] = [];
   /** Handles passed to `terminal switch`. */
   readonly switches: string[] = [];
@@ -163,8 +168,13 @@ export class OrcaFake {
       return JSON.stringify(FIXTURE_BOTS);
     }
     if (a === 'orchestration' && b === 'send') {
-      this.botSends.push({ to: valueOf(args, '--to') ?? '', subject: valueOf(args, '--subject') ?? '', bodyFile: valueOf(args, '--body-file') ?? '', args });
       if (appEnv('FIXTURE_BOTS') === 'down') throw new OrcaFakeDown();
+      if (!valueOf(args, '--from') || appEnv('FIXTURE_BOTS') === 'refuse') throw new Error(NO_SENDER);
+      const to = valueOf(args, '--to') ?? '';
+      if (!FIXTURE_BOTS.result.bots.some((bot) => to === `bot:${bot.name}`)) {
+        throw new Error(`error: runtime_error: There is no bot named ${to.replace('bot:', '')} on this computer.`);
+      }
+      this.botSends.push({ to, subject: valueOf(args, '--subject') ?? '', bodyFile: valueOf(args, '--body-file') ?? '', args });
       return JSON.stringify({ ok: true, result: { messageId: `fixture-msg-${this.botSends.length}` } });
     }
     const worktrees = this.byHost.get(host);

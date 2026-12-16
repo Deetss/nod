@@ -31,7 +31,14 @@ export type Step =
   | { s: 'idle' }
   | { s: 'busy' }
   | { s: 'done'; at: number; note?: string; /** The note names a new worktree, not a session. */ worktree?: boolean }
-  | { s: 'failed'; message: string; /** Retry reopens Dispatch all with the same ticks and text. */ all?: boolean };
+  | {
+      s: 'failed';
+      message: string;
+      /** Retry reopens Dispatch all with the same ticks and text. */
+      all?: boolean;
+      /** The whole handoff that failed. Retry sends it again as it was, so Orca can tell it is the same message. */
+      batch?: { findings: Finding[]; target: string };
+    };
 
 const IDLE: Step = { s: 'idle' };
 
@@ -226,7 +233,11 @@ export function useFindings(o: Options): FindingControls | undefined {
     let live = true;
     api
       .orcaBots()
-      .then((res) => live && setBots(res))
+      .then((res) => {
+        if (!live) return;
+        setBots(res);
+        if (res.ok && res.handoffProblem) notify(false, res.handoffProblem);
+      })
       .catch((e: unknown) => live && setBots({ ok: false, message: msg(e, 'Could not ask Orca for its bots') }));
     return () => {
       live = false;
@@ -238,7 +249,7 @@ export function useFindings(o: Options): FindingControls | undefined {
     const t = defaultTarget(bots?.ok ? bots.bots : [], orcaBot(), b.enabled);
     return t ? targets.find((o) => o.key === targetKey(t)) : undefined;
   }, [bots, b.enabled, targets]);
-  const botsError = bots && !bots.ok ? bots.message : undefined;
+  const botsError = bots?.ok ? bots.handoffProblem : bots?.message;
   const botOn = targets.length > 0 || (botsError !== undefined && sender !== undefined);
 
   const groups = useMemo(() => groupThreads(detail?.thread ?? [], r), [detail?.thread, r]);
@@ -299,8 +310,10 @@ export function useFindings(o: Options): FindingControls | undefined {
         fs.forEach((f) => patch(f.thread.id, { hand: { s: 'done', at, note: t.name } }));
         return true;
       } catch (e) {
-        const message = `Not handed to ${t.name}: ${msg(e, 'Orca did not answer')}`;
-        fs.forEach((f) => patch(f.thread.id, { hand: { s: 'failed', message } }));
+        const why = msg(e, 'Orca did not answer');
+        const message = why.startsWith('Not confirmed') ? why : `Not handed to ${t.name}: ${why}`;
+        const target = targetKey(t);
+        fs.forEach((f) => patch(f.thread.id, { target, hand: { s: 'failed', message, batch: { findings: fs, target } } }));
         return false;
       }
     },
@@ -316,10 +329,12 @@ export function useFindings(o: Options): FindingControls | undefined {
         return;
       }
       const name = targetName(t, b.name);
-      const sent = t.kind === 'comment' ? postHand(f) : sendHandoff([f], t);
+      const last = cell(f.thread.id).hand;
+      const batch = last.s === 'failed' && last.batch?.target === targetKey(t) ? last.batch.findings : [f];
+      const sent = t.kind === 'comment' ? postHand(f) : sendHandoff(batch, t);
       void sent.then((ok) => {
         if (ok) {
-          notify(true, `Handed ${f.thread.path.split('/').pop() ?? f.thread.path} to ${name}`);
+          notify(true, `Handed ${batch.length > 1 ? `${batch.length} findings` : (f.thread.path.split('/').pop() ?? f.thread.path)} to ${name}`);
           onDone();
         }
       });
