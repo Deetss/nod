@@ -3,7 +3,7 @@ import { agentList, botChoices, type AgentList, type AgentsResponse, type BotCho
 import type { BotsResponse } from '../../shared/orca-bots';
 import { api } from '../api';
 
-const failed = (e: unknown, what: string): string => (e instanceof Error && e.message ? e.message : what);
+const failed = (e: unknown, what: string): string => (e instanceof Error && e.message ? e.message.replace(/[^.!?]$/, '$&.') : what);
 
 /** The agents Orca detects on `host`, read again when the host changes. */
 export function useHostAgents(host: string, saved: readonly string[]): AgentList {

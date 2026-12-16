@@ -3,10 +3,11 @@ import { prefillOptions } from '../../shared/orca-message';
 import { orcaEnabledFor, type RepoMode } from '../../shared/orca-prefs';
 import { SEND_MAX, type NoticeResult, type OrcaPrefsView, type PrSessions, type SessionView } from '../../shared/orca-sessions';
 import { carryOffline, LOCAL_ONLY } from './hosts';
-import { dispatchedMessage, prWorktreeName, repoInOrca, type OrcaDispatchRequest, type OrcaInfo } from '../../shared/orca';
+import { dispatchedMessage, prBotPrompt, prWorktreeName, repoInOrca, type OrcaDispatchRequest, type OrcaInfo } from '../../shared/orca';
 import type { PrDetail } from '../../shared/types';
 import { api } from '../api';
-import { DispatchDialog } from '../issues/IssueDialogs';
+import { DispatchDialog, type BotPick } from '../issues/IssueDialogs';
+import { repoLabel } from '../repo-label';
 import { useRemote } from '../useRemote';
 import type { ToastInput } from '../toasts';
 import { prefillFactsOf } from './facts';
@@ -380,6 +381,22 @@ export function useOrca(o: Options): OrcaController {
       .finally(() => setDispatchBusy(false));
   };
 
+  const confirmHandoff = (h: BotPick) => {
+    if (!dispatchOpen) return;
+    const { repo, number, title } = dispatchOpen.detail.summary;
+    setDispatchBusy(true);
+    setDispatchError(undefined);
+    api
+      .orcaPrHandoff({ repo, number, title, ...h })
+      .then(() => {
+        toast({ kind: 'ok', message: `Handed ${repoLabel(repo)} #${number} to ${h.bot}` });
+        setDispatch(undefined);
+        setOutcome(undefined);
+      })
+      .catch((e: unknown) => setDispatchError(msg(e, 'Handoff failed')))
+      .finally(() => setDispatchBusy(false));
+  };
+
   const overlays: ReactNode = (
     <>
       {picker && pickerSessions && summary ? (
@@ -462,9 +479,20 @@ export function useOrca(o: Options): OrcaController {
               headRef: dispatchOpen.detail.headRef,
               name: dispatchOpen.dispatch.name ?? `pr-${dispatchOpen.detail.summary.number}-message`,
               prompt: dispatchOpen.dispatch.text,
+              botPrompt: prBotPrompt(
+                dispatchOpen.detail.summary.repo,
+                dispatchOpen.detail.summary.number,
+                dispatchOpen.detail.headRef,
+                dispatchOpen.dispatch.text,
+              ),
             }}
-            onCancel={() => !dispatchBusy && setDispatch(undefined)}
+            onCancel={() => {
+              if (dispatchBusy) return;
+              setDispatchError(undefined);
+              setDispatch(undefined);
+            }}
             onConfirm={confirmDispatch}
+            onHandoff={confirmHandoff}
           />
         )
       ) : null}

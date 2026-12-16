@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { botComment, checksNoun, COMMENT_MAX, commentProblem, fixPrompt, fixWorktreeName, mustStartWith } from '../shared/fix-checks';
+import { botComment, botFixPrompt, checksNoun, COMMENT_MAX, commentProblem, fixPrompt, fixWorktreeName, mustStartWith } from '../shared/fix-checks';
 import { DispatchDialog } from './issues/IssueDialogs';
 import { bot } from './org-settings';
 import { Btn, KeyCap } from './ui';
@@ -101,8 +101,15 @@ export function FixDialogs({ fix }: { fix: FixDialogState | undefined }) {
       agents={fix.agents}
       busy={fix.busy}
       error={fix.error}
-      pr={{ id: fix.prId, headRef, name: fixWorktreeName(number), prompt: fixPrompt(repo, number, headRef, scope) }}
+      pr={{
+        id: fix.prId,
+        headRef,
+        name: fixWorktreeName(number),
+        prompt: fixPrompt(repo, number, headRef, scope),
+        botPrompt: botFixPrompt(repo, number, headRef, scope),
+      }}
       onConfirm={fix.dispatch}
+      onHandoff={fix.handoff}
       onCancel={fix.close}
     />
   );

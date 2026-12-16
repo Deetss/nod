@@ -1,5 +1,5 @@
 import type { Effort } from './agent-models';
-import { ISSUE_QUOTE_NOTE, quoteInline } from './quoted-text';
+import { ISSUE_QUOTE_NOTE, PR_QUOTE_NOTE, quoteInline } from './quoted-text';
 import { repoName } from './repo-name';
 
 /** What the server knows about the local Orca install. */
@@ -99,6 +99,23 @@ export function botDispatchPrompt(repo: string, number: number, title: string, u
     'Decide where the work belongs: do it yourself or hand it to a worker in that repo.',
     `Run the repo's tests and open a PR that says "Closes #${number}". Do not merge.`,
     'Nod cannot receive replies. Put questions and results on the issue or the PR, not in an orchestration reply.',
+  ].join('\n');
+}
+
+const BRANCH_MAX = 250;
+
+/** A prompt that hands a PR job to an Orca bot. `job` says what to do; the rest is where, and how to report. */
+export function prBotPrompt(repo: string, number: number, headRef: string, job: string): string {
+  return [
+    job,
+    '',
+    `PR: ${repo}#${number}, https://github.com/${repo}/pull/${number}`,
+    `Head branch: ${quoteInline(headRef, BRANCH_MAX)}`,
+    '',
+    PR_QUOTE_NOTE,
+    'Decide where the work belongs: do it yourself or hand it to a worker in that repo.',
+    "Any code change goes on the head branch, after the repo's tests pass. Do not merge.",
+    'Nod cannot receive replies. Put questions and results on the PR, not in an orchestration reply.',
   ].join('\n');
 }
 

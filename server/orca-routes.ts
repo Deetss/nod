@@ -7,7 +7,7 @@ import { prepareSend } from '../shared/orca-message';
 import { patchHost, prefsPatchBody, type OrcaPrefs } from '../shared/orca-prefs';
 import { SEND_MAX, type OrcaPrefsView, type OrcaSessionsResponse, type PrSessions, type SessionCandidate, type SessionView, type WorktreeView } from '../shared/orca-sessions';
 import { botHandoffBody, handoffSubject, handoffText } from '../shared/orca-bots';
-import { issueHandoffBody, issueHandoffSubject, issueHandoffText } from '../shared/orca-agents';
+import { promptHandoffBody, promptHandoffSubject, promptHandoffText, type HandoffKind } from '../shared/orca-agents';
 import { writeBrief, writeBriefFile } from './dispatch-brief';
 import type { Orca } from './orca';
 import type { OrcaNotifier } from './notify-orca';
@@ -174,16 +174,18 @@ export function registerOrcaRoutes(app: Hono, mutating: Hono, deps: OrcaRouteDep
     return c.json(await deps.orca.installedAgents(requested.data));
   });
 
-  // An issue handed to a bot: its Chat gets the dialog's prompt as a file, and the bot picks where to work.
-  mutating.post('/orca/issue-handoff', async (c) => {
-    const parsed = issueHandoffBody.safeParse(await c.req.json().catch(() => null));
+  // An issue or PR handed to a bot: its Chat gets the dialog's prompt as a file, and the bot picks where to work.
+  const handPrompt = (kind: HandoffKind) => async (c: Context) => {
+    const parsed = promptHandoffBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Bad request' }, 400);
     const h = parsed.data;
-    const text = issueHandoffText(h);
+    const text = promptHandoffText(kind, h);
     const file = await writeBriefFile(text, deps.dispatchDir);
-    const res = await deps.orca.sendToBot({ name: h.bot, ...(h.clientId ? { clientId: h.clientId } : {}) }, issueHandoffSubject(h), text, file);
+    const res = await deps.orca.sendToBot({ name: h.bot, ...(h.clientId ? { clientId: h.clientId } : {}) }, promptHandoffSubject(kind, h), text, file);
     return res.ok ? c.json(res) : c.json({ error: res.message }, 502);
-  });
+  };
+  mutating.post('/orca/issue-handoff', handPrompt('issue'));
+  mutating.post('/orca/pr-handoff', handPrompt('pr'));
 
   // The handoff body goes as a file, so a long finding is never cut to fit a command line.
   mutating.post('/orca/bot-handoff', async (c) => {

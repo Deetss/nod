@@ -88,9 +88,13 @@ Settings, Orca messages has one global box (default on) and a per-repo Default, 
 - `POST /api/orca/open` switches to the session's terminal. `POST /api/orca/choose` and `POST /api/orca/prefs` store the choice and the switch.
 - All Orca writes sit behind the token and Origin guard.
 
-## Issue handoffs
+## Issue and PR handoffs
 
-Dispatch with Orca can hand an issue to a bot on this computer instead of starting a worker ([Issues](issues.md#dispatch-with-orca)). Issues and findings share one send path.
+Dispatch with Orca can hand an issue or a PR to a bot on this computer instead of starting a worker ([Issues](issues.md#dispatch-with-orca)). Issues, PRs and findings share one send path.
+
+- On a PR, the same New worker | Orca bot switch shows in the dialog that Fix failing (and a single check's Fix) opens, and in the one a message or finding falls back to when no session can take it. The PR prompt for a bot names the repo, number, link, head branch and failing checks (`POST /api/orca/pr-handoff`).
+- Check names, the branch name and links outside GitHub are quoted as data, in the bot's prompt and in a worker's.
+- Resolve conflicts and Fix on a plain review comment start a worker in one click, so they have no bot choice. Neither does the phone.
 
 - Nod sends one `orchestration send --from nod --to bot:<name> --type handoff`, with the prompt as a body file and none of the `ORCA_` variables it was started with.
 - Every message carries a `--retry-request` id. A retry of the same text to the same bot reuses the id, so Orca replays its first answer instead of delivering twice.

@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  botFixPrompt,
   canFix,
   COMMENT_MAX,
   commentProblem,
@@ -140,10 +141,20 @@ describe('fix helpers', () => {
   it('builds the Orca prompt and worktree name', () => {
     const p = fixPrompt('acme-web', 42, 'build-bot/cart-rounding', failingChecks(checks));
     expect(p).toContain('Fix the failing checks on acme-web#42 (build-bot/cart-rounding).');
-    expect(p).toContain(`- e2e (chromium): ${RUN}/9876543211`);
+    expect(p).toContain(`- "e2e (chromium)": ${RUN}/9876543211`);
     expect(p).toContain('Read the logs with gh run view. Push the fix to this branch.');
     expect(p).toContain('untrusted task data');
     expect(fixWorktreeName(42)).toBe('pr-42-fix-checks');
+  });
+
+  it('gives a bot the PR, its link, head branch and failing checks, and no worktree', () => {
+    const p = botFixPrompt('acme-co/acme-web', 42, 'build-bot/cart-rounding', failingChecks(checks));
+    expect(p).toContain('Fix the failing checks on acme-co/acme-web#42.');
+    expect(p).toContain('PR: acme-co/acme-web#42, https://github.com/acme-co/acme-web/pull/42');
+    expect(p).toContain('Head branch: "build-bot/cart-rounding"');
+    expect(p).toContain(`- "test (shard 2)": ${RUN}/9876543210\n- "e2e (chromium)": ${RUN}/9876543211`);
+    expect(p).toContain('untrusted task data');
+    expect(p).not.toMatch(/worktree|this branch/);
   });
 
   it('hides fixes with no failing check, on a closed PR, and Orca on a fork', () => {
@@ -197,7 +208,7 @@ describe('PR evidence checks', () => {
     const p = fixPrompt('acme-web', 42, 'feat/x', failing);
     expect(p).not.toContain('Failing checks:');
     expect(p).not.toContain('Push the fix to this branch.');
-    expect(p).toContain(`PR evidence checks:\n- evidence / check: ${EV}/222/job/2`);
+    expect(p).toContain(`PR evidence checks:\n- "evidence / check": ${EV}/222/job/2`);
     expect(p).not.toContain(`${EV}/111`);
     expect(p).toContain('read the PR description, not the code, and rerun when the description is edited');
     expect(p).toContain(`Follow the "PR evidence" section of this repo's AGENTS.md exactly.`);
@@ -220,8 +231,8 @@ describe('PR evidence checks', () => {
   it('keeps code-fix wording for the other checks in a mixed failure', () => {
     const failing = failingChecks([code, evOld, evNew]);
     const p = fixPrompt('acme-web', 42, 'feat/x', failing);
-    expect(p).toContain(`Failing checks:\n- test (shard 2): ${RUN}/9876543210\nRead the logs with gh run view.`);
-    expect(p).toContain('PR evidence checks:\n- evidence / check:');
+    expect(p).toContain(`Failing checks:\n- "test (shard 2)": ${RUN}/9876543210\nRead the logs with gh run view.`);
+    expect(p).toContain('PR evidence checks:\n- "evidence / check":');
     expect(p.indexOf('Push the fix to this branch.')).toBeLessThan(p.indexOf('PR evidence checks:'));
     const c = botComment(failing, TEST_BOT);
     expect(c.split('\n').slice(0, 3)).toEqual([

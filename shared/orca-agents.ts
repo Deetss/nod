@@ -88,8 +88,11 @@ export function botChoices(res: BotsResponse | undefined): BotChoices {
   return { options, ...(note ? { note } : {}) };
 }
 
-/** The request body of `POST /api/orca/issue-handoff`: one issue's prompt, mailed to one bot. */
-export const issueHandoffBody = z.object({
+/** What a handed prompt is about. It sets the subject and the link. */
+export type HandoffKind = 'issue' | 'pr';
+
+/** The request body of `POST /api/orca/issue-handoff` and `pr-handoff`: one prompt, mailed to one bot. */
+export const promptHandoffBody = z.object({
   repo: z.string().regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/),
   number: z.number().int().positive(),
   title: z.string().max(300),
@@ -97,19 +100,19 @@ export const issueHandoffBody = z.object({
   clientId: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/).optional(),
   prompt: z.string().min(1).max(12000),
 });
-export type IssueHandoff = z.infer<typeof issueHandoffBody>;
+export type PromptHandoff = z.infer<typeof promptHandoffBody>;
 
-export const issueUrl = (repo: string, number: number): string => `https://github.com/${repo}/issues/${number}`;
-
+const WORD: Record<HandoffKind, string> = { issue: 'Issue', pr: 'PR' };
+const PAGE: Record<HandoffKind, string> = { issue: 'issues', pr: 'pull' };
 const SUBJECT_TITLE_MAX = 100;
 
 /** `Issue acme/api#12: "Fix the export"`. The title is quoted, since other people wrote it. */
-export const issueHandoffSubject = (h: Pick<IssueHandoff, 'repo' | 'number' | 'title'>): string =>
-  `Issue ${h.repo}#${h.number}${h.title.trim() ? `: ${quoteInline(h.title, SUBJECT_TITLE_MAX)}` : ''}`;
+export const promptHandoffSubject = (kind: HandoffKind, h: Pick<PromptHandoff, 'repo' | 'number' | 'title'>): string =>
+  `${WORD[kind]} ${h.repo}#${h.number}${h.title.trim() ? `: ${quoteInline(h.title, SUBJECT_TITLE_MAX)}` : ''}`;
 
-/** The prompt as the dialog shows it, with the issue link added when an edit removed it. */
-export function issueHandoffText(h: Pick<IssueHandoff, 'repo' | 'number' | 'prompt'>): string {
-  const url = issueUrl(h.repo, h.number);
+/** The prompt as the dialog shows it, with the issue or PR link added when an edit removed it. */
+export function promptHandoffText(kind: HandoffKind, h: Pick<PromptHandoff, 'repo' | 'number' | 'prompt'>): string {
+  const url = `https://github.com/${h.repo}/${PAGE[kind]}/${h.number}`;
   const prompt = h.prompt.trim();
-  return prompt.includes(url) ? prompt : `${prompt}\n\nIssue: ${url}`;
+  return prompt.includes(url) ? prompt : `${prompt}\n\n${WORD[kind]}: ${url}`;
 }

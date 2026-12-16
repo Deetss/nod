@@ -297,7 +297,7 @@ describe('phone fix sheet from the PR Overview', () => {
     await act(async () => new Promise((r) => setTimeout(r, 650)));
     act(() => button(el, 'Dispatch').click());
     expect(orcaDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'pr-42-fix-checks', pr: true, prompt: expect.stringContaining('- lint: https://example.test/run/1') }),
+      expect.objectContaining({ name: 'pr-42-fix-checks', pr: true, prompt: expect.stringContaining('- "lint": "https://example.test/run/1"') }),
     );
   });
 

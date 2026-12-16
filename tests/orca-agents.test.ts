@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentList, botChoices, issueHandoffSubject, issueHandoffText, parseInstalledAgents, resolveAgent } from '../shared/orca-agents';
+import { agentList, botChoices, parseInstalledAgents, promptHandoffSubject, promptHandoffText, resolveAgent } from '../shared/orca-agents';
 import { createApp } from '../server/app';
 import { FixtureProvider } from '../server/fixture-provider';
 import { Orca, dispatchFailure, type OrcaExec } from '../server/orca';
@@ -139,10 +139,16 @@ describe('botChoices', () => {
 describe('issue handoff text', () => {
   it('keeps the prompt and adds the issue link only when an edit removed it', () => {
     const h = { repo: 'acme-co/acme-api', number: 42, title: 'Fix export', prompt: 'Work on it.' };
-    expect(issueHandoffSubject(h)).toBe('Issue acme-co/acme-api#42: "Fix export"');
-    expect(issueHandoffText(h)).toBe('Work on it.\n\nIssue: https://github.com/acme-co/acme-api/issues/42');
+    expect(promptHandoffSubject('issue', h)).toBe('Issue acme-co/acme-api#42: "Fix export"');
+    expect(promptHandoffText('issue', h)).toBe('Work on it.\n\nIssue: https://github.com/acme-co/acme-api/issues/42');
     const linked = { ...h, prompt: 'See https://github.com/acme-co/acme-api/issues/42' };
-    expect(issueHandoffText(linked)).toBe(linked.prompt);
+    expect(promptHandoffText('issue', linked)).toBe(linked.prompt);
+  });
+
+  it('names and links a pull request', () => {
+    const h = { repo: 'acme-co/acme-api', number: 42, title: 'Bump a package', prompt: 'Fix it.' };
+    expect(promptHandoffSubject('pr', h)).toBe('PR acme-co/acme-api#42: "Bump a package"');
+    expect(promptHandoffText('pr', h)).toBe('Fix it.\n\nPR: https://github.com/acme-co/acme-api/pull/42');
   });
 });
 
@@ -210,7 +216,16 @@ describe('agent and handoff routes', () => {
     expect(s.orca.fake!.botSends).toHaveLength(0);
   });
 
-  it('sends as Nod and reuses the request id on a retry, with the whole prompt both times', async () => {
+  it('mails a PR prompt to the bot with the PR subject and link', async () => {
+    const s = await setup();
+    expect((await s.post('pr-handoff', { ...handoff, title: 'Bump a package', prompt: 'Fix the checks.' })).status).toBe(200);
+    const sent = s.orca.fake!.botSends[0]!;
+    expect(sent.to).toBe('bot:Keeper');
+    expect(sent.subject).toBe('PR acme-co/acme-api#412: "Bump a package"');
+    expect(await readFile(sent.bodyFile, 'utf8')).toBe('Fix the checks.\n\nPR: https://github.com/acme-co/acme-api/pull/412\n');
+  });
+
+  it.each(['issue-handoff', 'pr-handoff'])('%s sends as Nod and reuses the request id on a retry, with the whole prompt both times', async (route) => {
     dir = await mkdtemp(join(tmpdir(), 'nod-agents-'));
     const sends: string[][] = [];
     const bodies: string[] = [];
@@ -225,7 +240,7 @@ describe('agent and handoff routes', () => {
     const orca = new Orca({ exec, candidates: ['orca-ide'], log: () => undefined });
     const app = createApp({ provider: new FixtureProvider(), port: PORT, token: TOKEN, orca, dispatchDir: dir });
     const headers = { 'content-type': 'application/json', host: `127.0.0.1:${PORT}`, origin: ORIGIN, 'x-nod-token': TOKEN };
-    const send = (h: object) => app.request(`${ORIGIN}/api/orca/issue-handoff`, { method: 'POST', headers, body: JSON.stringify(h) });
+    const send = (h: object) => app.request(`${ORIGIN}/api/orca/${route}`, { method: 'POST', headers, body: JSON.stringify(h) });
     const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
 
     const refused = await send(handoff);

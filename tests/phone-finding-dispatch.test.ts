@@ -19,6 +19,7 @@ vi.mock('../web/api', () => ({
     orcaSessions: vi.fn(() => new Promise(() => undefined)),
     orcaModels: vi.fn(() => new Promise(() => undefined)),
     orcaAgents: vi.fn(() => new Promise(() => undefined)),
+    orcaBots: vi.fn(() => new Promise(() => undefined)),
     orcaSend: mocks.orcaSend,
     orcaChoose: mocks.orcaChoose,
     orcaDispatch: mocks.orcaDispatch,

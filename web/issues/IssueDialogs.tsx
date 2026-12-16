@@ -327,9 +327,17 @@ interface DispatchDialogProps {
   onCancel: () => void;
   /** PR mode: the worktree starts on the PR head, which is shown read only in place of the base branch. */
   /** `id` is the PR's summary id, which finds its idle worktree. */
-  pr?: { id?: string; headRef: string; name: string; prompt: string };
+  /** `botPrompt` is the same job worded for a bot, which is not in the worktree. */
+  pr?: { id?: string; headRef: string; name: string; prompt: string; botPrompt?: string };
   /** Offers Orca bots beside the agents; picking one mails the prompt to that bot instead of starting a worktree. */
-  onHandoff?: (h: { bot: string; clientId?: string; prompt: string }) => void;
+  onHandoff?: (h: BotPick) => void;
+}
+
+/** The bot picked in the dialog and the prompt it gets. */
+export interface BotPick {
+  bot: string;
+  clientId?: string;
+  prompt: string;
 }
 
 /** The bot bot mode starts on: the Settings default bot on this computer when Orca lists it, else the first. */
@@ -357,10 +365,15 @@ export function DispatchDialog(p: DispatchDialogProps) {
   const bot = pickable.find((o) => o.key === botKey) ?? preferredBot(pickable, orcaBot());
   const handTo = mode === 'bot' && bot?.target.kind === 'orca' ? bot.target : undefined;
   const [baseBranch, setBaseBranch] = useState('');
-  const template = (m: DispatchMode): string =>
-    p.pr?.prompt ?? (m === 'bot' ? botDispatchPrompt : dispatchPrompt)(repo, number, title, url);
+  const template = (m: DispatchMode): string => {
+    if (p.pr) return m === 'bot' ? (p.pr.botPrompt ?? p.pr.prompt) : p.pr.prompt;
+    return (m === 'bot' ? botDispatchPrompt : dispatchPrompt)(repo, number, title, url);
+  };
   const [edited, setEdited] = useState<string>();
-  const prompt = edited ?? template(mode);
+  // A sync can change the template while the dialog is open. A retry must send the same text again, so Orca
+  // can tell it is the same message.
+  const [handed, setHanded] = useState<string>();
+  const prompt = edited ?? (mode === 'bot' ? handed : undefined) ?? template(mode);
   const confirm = useRef<HTMLButtonElement>(null);
   useEffect(() => confirm.current?.focus(), []);
   const setMode = (m: DispatchMode): void => {
@@ -377,6 +390,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
   const go = () => {
     if (!ready) return;
     if (handTo) {
+      setHanded(prompt);
       p.onHandoff?.({ bot: handTo.name, ...(handTo.clientId ? { clientId: handTo.clientId } : {}), prompt });
       return;
     }
