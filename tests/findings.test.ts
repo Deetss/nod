@@ -55,6 +55,14 @@ describe('findingOf', () => {
     expect(findingOf(t, R)?.severity).toBe('major');
   });
 
+  it('takes a marked thread the review workflow posts as GitHub Actions, and no other Actions thread', () => {
+    const body = `${R.threadMarker}\n**Major**: Pin the version.`;
+    expect(findingOf(thread(1, 'github-actions', body), R)).toMatchObject({ severity: 'major', text: 'Pin the version.' });
+    expect(findingOf(thread(1, 'github-actions[bot]', body), R)?.severity).toBe('major');
+    expect(findingOf(thread(1, 'github-actions', '**Major**: Pin the version.'), R)).toBeUndefined();
+    expect(findingOf(thread(1, 'github-actions', body), { ...R, login: '' })).toBeUndefined();
+  });
+
   it('ignores a thread by someone else, without the marker, or without a severity prefix', () => {
     expect(findingOf(thread(1, 'riley-k', `${R.threadMarker} **Blocker**: x`), R)).toBeUndefined();
     expect(findingOf(thread(2, 'review-bot', '**Blocker**: x'), R)).toBeUndefined();

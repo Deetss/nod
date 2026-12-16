@@ -86,7 +86,7 @@ Dispatch with Orca (`D`, or the sidebar button) opens a dialog. It sets the agen
 - The server checks the agent against the same list before calling Orca, so an agent the host lacks gets "Orca on <host> has no agent ..." naming the ones it has. A legacy `gemini` maps to `antigravity`. If Orca still answers "Unknown TUI agent", the error says to pick an agent Orca lists.
 - A New worker | Orca bot switch heads the dialog, and the last choice is remembered in this browser. Orca bot shows a Bot select of this computer's bots from `orca-ide bot list`, starting on Settings' default bot. Paused bots show but cannot be picked. Bots on paired computers are left out, because Orca refuses Nod's handoffs to them.
 - Orca bot hides the host row, Agent, Model, Effort, Worktree name and Base branch. It swaps the prompt to one that names no worktree, unless you edited it, and the button reads Hand to <bot>. The bot picks where to work, so Nod starts no worktree and does not run Start work.
-- A handoff goes the same way as one for [findings](orca.md#issue-handoffs) (`POST /api/orca/issue-handoff`). The issue link is added if an edit removed it.
+- A handoff goes the same way as one for [findings](orca.md#issue-and-pr-handoffs) (`POST /api/orca/issue-handoff`). The issue link is added if an edit removed it.
 - If Orca refuses the handoff, the dialog stays open with your prompt and a plain reason. Retry is safe: the same prompt to the same bot reuses its request id, so Orca does not deliver it twice.
 - Orca bot is disabled with a note when Orca cannot list its bots, has none on this computer, or has only paused ones. A note also shows when Orca is refusing messages from Nod.
 - The phone's issue dispatch starts a worker only. It has no bot choice.
@@ -119,7 +119,7 @@ On the PR detail Thread, each unresolved, current inline review comment has a `F
 
 ## Finding actions
 
-When `reviewer.login` and `reviewer.threadMarker` are set in [Settings](settings.md), a PR thread opened by that review bot becomes a finding card with a severity badge and four actions.
+When `reviewer.login` and `reviewer.threadMarker` are set in [Settings](settings.md), a PR thread opened by that review bot becomes a finding card with a severity badge and four actions. A thread by `github-actions` counts too when it starts with the marker, since a review workflow without its app's token posts under that name.
 
 - `b` Hand to bot sends the finding to a bot. The caret beside it picks the bot for that card. The choices are the Orca bots `orca-ide bot list` shows (read live, this computer's bots only), then the comment bot. An Orca bot gets one `orchestration send --type handoff` message with the repo, PR, `file:line`, text and thread link. The comment bot gets a reply on the thread with the `bot.*` command. It starts on Settings, Orca agents, Default bot, else the first unpaused bot. If Orca cannot list its bots, the card and the Hand all dialog say why. It is hidden when Orca is absent and no comment bot is set.
 - `s` Dispatch sends the file and finding through the Orca Send flow, with a session picker when none is linked.
