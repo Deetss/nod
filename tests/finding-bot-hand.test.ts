@@ -133,6 +133,22 @@ describe('Hand to an Orca bot', () => {
     expect(h.get().defaultTarget?.label).toBe('Keeper');
   });
 
+  it('shows the warning once while the problem lasts, and again if it comes back', async () => {
+    const broken: BotsResponse = { ...LISTED, handoffProblem: 'Orca is refusing this one.' };
+    const open = async (bots: BotsResponse) => {
+      mocks.bots = bots;
+      const h = await mount();
+      act(() => root?.unmount());
+      return h.notify.mock.calls.length;
+    };
+    expect(await open(broken)).toBe(1);
+    expect(await open(broken)).toBe(0);
+    expect(await open({ ok: false, message: 'Orca did not answer in time.' })).toBe(0);
+    expect(await open(broken)).toBe(0);
+    expect(await open(LISTED)).toBe(0);
+    expect(await open(broken)).toBe(1);
+  });
+
   it('says Orca is unreachable instead of doing nothing when no bot can be listed', async () => {
     mocks.bots = { ok: false, message: 'Orca is not reachable.' };
     setOrgSettings({ ...TEST_SETTINGS, bot: { ...TEST_SETTINGS.bot, enabled: false }, reviewer: FIXTURE_REVIEWER });

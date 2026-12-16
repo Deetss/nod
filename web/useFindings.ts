@@ -184,6 +184,9 @@ interface AllState {
   picked?: { session: SessionView; once: boolean };
 }
 
+/** The handoff problem the toast last showed. Shared by every PR opened on this page, and cleared when the route works. */
+let warnedProblem: string | undefined;
+
 const msg = (e: unknown, fallback: string): string => (e instanceof Error ? e.message : fallback);
 /** `09:42`, the local time of a moment. */
 export const clock = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -236,7 +239,9 @@ export function useFindings(o: Options): FindingControls | undefined {
       .then((res) => {
         if (!live) return;
         setBots(res);
-        if (res.ok && res.handoffProblem) notify(false, res.handoffProblem);
+        if (!res.ok) return;
+        if (res.handoffProblem && res.handoffProblem !== warnedProblem) notify(false, res.handoffProblem);
+        warnedProblem = res.handoffProblem;
       })
       .catch((e: unknown) => live && setBots({ ok: false, message: msg(e, 'Could not ask Orca for its bots') }));
     return () => {
