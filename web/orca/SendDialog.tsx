@@ -22,7 +22,7 @@ const EXTRA: Partial<Record<SessionView['state'], string>> = {
 
 /**
  * Free-form message to one session. Nothing is sent until Send is pressed (Ctrl+Enter also sends).
- * The box is prefilled from counts and links only, and capped at 600 characters.
+ * The box is prefilled from counts and links, or from a finding as `initialText`, and capped at 600 characters.
  */
 export function SendDialog({ session, options, initialText, busy, onSend, onCancel }: Props) {
   const start = useMemo(() => firstPrefill(options), [options]);
@@ -123,7 +123,9 @@ export function SendDialog({ session, options, initialText, busy, onSend, onCanc
         }}
       />
       <div className="orca-counter small">
-        <span className="muted">Counts and links only. No comment or PR body text.</span>
+        <span className="muted">
+          {initialText === undefined || active ? 'Counts and links only. No comment or PR body text.' : 'Includes review text, quoted as data.'}
+        </span>
         <span className={over ? 'orca-over' : 'muted'}>
           {text.length} / {SEND_MAX}
           {over ? ' too long' : ''}
