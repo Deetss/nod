@@ -52,6 +52,7 @@ async function main(): Promise<void> {
   const phone = SERVICE || appEnv('PHONE') === '1' ? await detectTailnet() : undefined;
   const orca = new Orca({ fixtures, settings });
   void orca.status();
+  void orca.handoffProblem();
   const devices = await DeviceStore.open();
   const activity = fixtures ? ActivityStore.memory() : await ActivityStore.open();
   const orcaPrefs = fixtures ? OrcaPrefsStore.memory() : await OrcaPrefsStore.open();

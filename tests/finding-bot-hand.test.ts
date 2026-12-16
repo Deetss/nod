@@ -108,7 +108,29 @@ describe('Hand to an Orca bot', () => {
     mocks.handoff.mockRejectedValue(new Error('bot Keeper not found'));
     const h = await mount();
     await act(async () => h.get().hand(blocker!));
-    expect(h.get().cell(blocker!.thread.id).hand).toEqual({ s: 'failed', message: 'Not handed to Keeper: bot Keeper not found' });
+    expect(h.get().cell(blocker!.thread.id).hand).toMatchObject({ s: 'failed', message: 'Not handed to Keeper: bot Keeper not found' });
+  });
+
+  it('keeps the findings after a failed Hand all, and Retry on one card sends the same batch to the same bot', async () => {
+    mocks.handoff.mockRejectedValueOnce(new Error('Not confirmed: Orca did not answer in time.'));
+    const h = await mount();
+    act(() => h.get().openBulk());
+    act(() => h.get().pickBulkTarget('orca::Fixer'));
+    await act(async () => h.get().confirmBulk());
+    expect(h.get().cell(major!.thread.id).hand).toMatchObject({ s: 'failed', message: 'Not confirmed: Orca did not answer in time.' });
+    await act(async () => h.get().hand(major!));
+    expect(mocks.handoff).toHaveBeenCalledTimes(2);
+    expect(mocks.handoff.mock.calls[1]).toEqual(mocks.handoff.mock.calls[0]);
+    for (const f of [blocker!, major!]) expect(h.get().cell(f.thread.id).hand).toMatchObject({ s: 'done', note: 'Fixer' });
+    expect(h.notify).toHaveBeenLastCalledWith(true, 'Handed 2 findings to Fixer');
+  });
+
+  it('warns as soon as the PR opens when Orca would refuse a handoff', async () => {
+    mocks.bots = { ...LISTED, handoffProblem: 'Orca is refusing messages from Nod.' };
+    const h = await mount();
+    expect(h.notify).toHaveBeenCalledWith(false, 'Orca is refusing messages from Nod.');
+    expect(h.get().botsError).toBe('Orca is refusing messages from Nod.');
+    expect(h.get().defaultTarget?.label).toBe('Keeper');
   });
 
   it('says Orca is unreachable instead of doing nothing when no bot can be listed', async () => {
