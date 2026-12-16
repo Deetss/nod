@@ -377,6 +377,11 @@ html[data-density='comfortable'] .orca-send .btn-primary .kbd {
   height: 110px;
 }
 
+/* A finding's message: three more lines, so the quoted text shows. */
+.orca-send textarea.is-tall {
+  height: 164px;
+}
+
 .orca-counter {
   display: flex;
   justify-content: space-between;

@@ -28,6 +28,8 @@ export function SendDialog({ session, options, initialText, busy, onSend, onCanc
   const start = useMemo(() => firstPrefill(options), [options]);
   const [active, setActive] = useState(initialText === undefined ? start?.chip : undefined);
   const [text, setText] = useState(initialText ?? start?.text ?? '');
+  /** The text began as a finding. Typing keeps it so; a chip replaces the text. */
+  const [fromFinding, setFromFinding] = useState(initialText !== undefined);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const a = area.current;
@@ -99,6 +101,7 @@ export function SendDialog({ session, options, initialText, busy, onSend, onCanc
                 if (off || o.text === undefined) return;
                 setActive(o.chip);
                 setText(o.text);
+                setFromFinding(false);
                 area.current?.focus();
               }}
             >
@@ -111,7 +114,7 @@ export function SendDialog({ session, options, initialText, busy, onSend, onCanc
       {EXTRA[session.state] ? <p className="muted small orca-fill">{EXTRA[session.state]}</p> : null}
       <textarea
         ref={area}
-        className="mono"
+        className={`mono${initialText === undefined ? '' : ' is-tall'}`}
         rows={5}
         value={text}
         readOnly={busy}
@@ -124,7 +127,7 @@ export function SendDialog({ session, options, initialText, busy, onSend, onCanc
       />
       <div className="orca-counter small">
         <span className="muted">
-          {initialText === undefined || active ? 'Counts and links only. No comment or PR body text.' : 'Includes review text, quoted as data.'}
+          {fromFinding ? 'Includes text copied from the review.' : 'Counts and links only. No comment or PR body text.'}
         </span>
         <span className={over ? 'orca-over' : 'muted'}>
           {text.length} / {SEND_MAX}
