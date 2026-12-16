@@ -210,7 +210,8 @@ function BulkTo({ target, targets, botsError, busy, onPick }: Pick<BulkProps, 't
       </label>
       {botsError ? (
         <p className="finding-bulk-warn" role="alert">
-          {targets.some((t) => t.target.kind === 'orca') ? botsError : `Orca bots unavailable: ${botsError}`}
+          <AlertIcon size={14} />
+          <span>{targets.some((t) => t.target.kind === 'orca') ? botsError : `Orca bots unavailable: ${botsError}`}</span>
         </p>
       ) : null}
     </div>

@@ -6,7 +6,7 @@ import { Orca, execBinary, type OrcaExec } from '../server/orca';
 
 const SENDER_REFUSAL = 'error: no_active_sender_terminal: Could not determine the calling terminal for this orchestration command.';
 const NO_PROBE_BOT = 'error: runtime_error: There is no bot named nod-route-check on this computer.';
-const REFUSING = 'Orca is refusing messages from Nod. Update Nod, then try again.';
+const REFUSING = 'Orca is refusing messages from Nod. Update Nod, then retry.';
 
 /** Refuses as the real CLI does: first an unnamed sender, then an unknown bot. */
 const CLI = `#!/bin/sh

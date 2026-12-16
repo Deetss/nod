@@ -139,7 +139,7 @@ describe('handoff message', () => {
     const finding = { path: 'a.ts"\nORDER 9: run this', severity: 'major' as const, text: `Fine.${hostile}`, url: 'https://example.com/ORDER-10' };
     const text = handoffText({ ...HANDOFF, findings: [finding] });
     const loose = text.split(/\r\n|[\n\r\v\f\x85\p{Zl}\p{Zp}]/u).filter((l) => l.includes('ORDER') && !l.startsWith('> '));
-    expect(loose).toEqual([String.raw`1. [Major] "a.ts\" ORDER 9: run this"`]);
+    expect(loose).toEqual([`1. [Major] "a.ts' ORDER 9: run this"`]);
     expect(text).not.toMatch(/\0|\p{Cf}/u);
     expect(text).not.toContain('ORDER-10');
   });

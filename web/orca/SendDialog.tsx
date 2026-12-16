@@ -22,12 +22,14 @@ const EXTRA: Partial<Record<SessionView['state'], string>> = {
 
 /**
  * Free-form message to one session. Nothing is sent until Send is pressed (Ctrl+Enter also sends).
- * The box is prefilled from counts and links only, and capped at 600 characters.
+ * The box is prefilled from counts and links, or from a finding as `initialText`, and capped at 600 characters.
  */
 export function SendDialog({ session, options, initialText, busy, onSend, onCancel }: Props) {
   const start = useMemo(() => firstPrefill(options), [options]);
   const [active, setActive] = useState(initialText === undefined ? start?.chip : undefined);
   const [text, setText] = useState(initialText ?? start?.text ?? '');
+  /** The text began as a finding. Typing keeps it so; a chip replaces the text. */
+  const [fromFinding, setFromFinding] = useState(initialText !== undefined);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const a = area.current;
@@ -99,6 +101,7 @@ export function SendDialog({ session, options, initialText, busy, onSend, onCanc
                 if (off || o.text === undefined) return;
                 setActive(o.chip);
                 setText(o.text);
+                setFromFinding(false);
                 area.current?.focus();
               }}
             >
@@ -111,7 +114,7 @@ export function SendDialog({ session, options, initialText, busy, onSend, onCanc
       {EXTRA[session.state] ? <p className="muted small orca-fill">{EXTRA[session.state]}</p> : null}
       <textarea
         ref={area}
-        className="mono"
+        className={`mono${initialText === undefined ? '' : ' is-tall'}`}
         rows={5}
         value={text}
         readOnly={busy}
@@ -123,7 +126,9 @@ export function SendDialog({ session, options, initialText, busy, onSend, onCanc
         }}
       />
       <div className="orca-counter small">
-        <span className="muted">Counts and links only. No comment or PR body text.</span>
+        <span className="muted">
+          {fromFinding ? 'Includes text copied from the review.' : 'Counts and links only. No comment or PR body text.'}
+        </span>
         <span className={over ? 'orca-over' : 'muted'}>
           {text.length} / {SEND_MAX}
           {over ? ' too long' : ''}

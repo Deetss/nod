@@ -10,7 +10,7 @@ export const NOD_SENDER = 'nod';
 /** No bot has this name, so a send to it tests the route and reaches no one. */
 const PROBE_BOT = 'nod-route-check';
 
-const REFUSING = 'Orca is refusing messages from Nod. Update Nod, then try again.';
+const REFUSING = 'Orca is refusing messages from Nod. Update Nod, then retry.';
 
 /** `orca-ide orchestration send` arguments for a handoff to one local bot. Every value is its own entry. */
 export function botSendArgs(name: string, subject: string, bodyFile: string, requestId: string): string[] {
