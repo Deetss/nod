@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEventHandler } from 'react';
 import type { CloseReason, IssueLabel, RepoMeta } from '../../shared/issue-types';
 import type { BulkFailure } from '../../shared/bulk';
-import { dispatchPrompt, worktreeName, type OrcaDispatchRequest } from '../../shared/orca';
+import { botDispatchPrompt, dispatchPrompt, worktreeName, type OrcaDispatchRequest } from '../../shared/orca';
+import type { TargetOption } from '../../shared/orca-bots';
 import { DispatchFields, useDispatchFields } from '../orca/DispatchFields';
+import { BotSelect, DispatchModeSwitch, loadDispatchMode, saveDispatchMode, type DispatchMode } from '../orca/DispatchMode';
+import { useHostAgents, useOrcaBotChoices } from '../orca/useDispatchTargets';
 import { HostFallback, NewWorktreeRow, useWorktreeHost } from '../orca/HostPicker';
 import { useHostChoice } from '../orca/OrcaContext';
 import { ReuseChoice, useIdleWorktree } from '../orca/ReuseChoice';
-import { bot } from '../org-settings';
+import { bot, orcaBot } from '../org-settings';
 import { Btn, KeyCap } from '../ui';
 import { AppDialog } from '../AppDialog';
 import { CircleCheckIcon, CircleDotIcon, LabelChip, SlashCircleIcon } from './parts';
@@ -324,27 +327,73 @@ interface DispatchDialogProps {
   onCancel: () => void;
   /** PR mode: the worktree starts on the PR head, which is shown read only in place of the base branch. */
   /** `id` is the PR's summary id, which finds its idle worktree. */
-  pr?: { id?: string; headRef: string; name: string; prompt: string };
+  /** `botPrompt` is the same job worded for a bot, which is not in the worktree. */
+  pr?: { id?: string; headRef: string; name: string; prompt: string; botPrompt?: string };
+  /** Offers Orca bots beside the agents; picking one mails the prompt to that bot instead of starting a worktree. */
+  onHandoff?: (h: BotPick) => void;
+}
+
+/** The bot picked in the dialog and the prompt it gets. */
+export interface BotPick {
+  bot: string;
+  clientId?: string;
+  prompt: string;
+}
+
+/** The bot bot mode starts on: the Settings default bot on this computer when Orca lists it, else the first. */
+function preferredBot(options: readonly TargetOption[], name: string): TargetOption | undefined {
+  const want = name.trim().toLowerCase();
+  const named = want ? options.find((o) => o.target.kind === 'orca' && !o.target.clientId && o.target.name.toLowerCase() === want) : undefined;
+  return named ?? options[0];
 }
 
 export function DispatchDialog(p: DispatchDialogProps) {
   const { repo, number, title, url } = p.issue;
-  const f = useDispatchFields(p.agents, p.pr?.name ?? worktreeName(number, title));
+  const idle = useIdleWorktree(p.pr?.id);
+  const [reuse, setReuse] = useState(true);
+  const reusing = idle !== undefined && reuse;
+  const wh = useWorktreeHost(useHostChoice(repo));
+  const agents = useHostAgents(reusing ? idle.host : wh.host, p.agents);
+  const f = useDispatchFields(agents.ids, p.pr?.name ?? worktreeName(number, title), agents.preferred);
+  const canHand = p.onHandoff !== undefined;
+  const bots = useOrcaBotChoices(canHand);
+  const pickable = bots.options.filter((o) => !o.paused);
+  const [wantMode, setWantMode] = useState<DispatchMode>(() => (canHand ? loadDispatchMode() : 'worker'));
+  // Bot mode needs a bot to pick; until Orca lists one the worker form shows.
+  const mode: DispatchMode = wantMode === 'bot' && pickable.length > 0 ? 'bot' : 'worker';
+  const [botKey, setBotKey] = useState<string>();
+  const bot = pickable.find((o) => o.key === botKey) ?? preferredBot(pickable, orcaBot());
+  const handTo = mode === 'bot' && bot?.target.kind === 'orca' ? bot.target : undefined;
   const [baseBranch, setBaseBranch] = useState('');
-  const [prompt, setPrompt] = useState(() => p.pr?.prompt ?? dispatchPrompt(repo, number, title, url));
+  const template = (m: DispatchMode): string => {
+    if (p.pr) return m === 'bot' ? (p.pr.botPrompt ?? p.pr.prompt) : p.pr.prompt;
+    return (m === 'bot' ? botDispatchPrompt : dispatchPrompt)(repo, number, title, url);
+  };
+  const [edited, setEdited] = useState<string>();
+  // A sync can change the template while the dialog is open. A retry must send the same text again, so Orca
+  // can tell it is the same message.
+  const [handed, setHanded] = useState<string>();
+  const prompt = edited ?? (mode === 'bot' ? handed : undefined) ?? template(mode);
   const confirm = useRef<HTMLButtonElement>(null);
   useEffect(() => confirm.current?.focus(), []);
+  const setMode = (m: DispatchMode): void => {
+    setWantMode(m);
+    saveDispatchMode(m);
+  };
 
   const base = baseBranch.trim();
   const baseOk = base === '' || /^[A-Za-z0-9._/-]{1,100}$/.test(base);
   const promptOk = prompt.trim() !== '' && prompt.length <= 4000;
-  const idle = useIdleWorktree(p.pr?.id);
-  const [reuse, setReuse] = useState(true);
-  const reusing = idle !== undefined && reuse;
-  const ready = (reusing ? f.m.choice.valid : f.valid) && baseOk && promptOk && !p.busy;
-  const wh = useWorktreeHost(useHostChoice(repo));
+  const ready = handTo
+    ? promptOk && !p.busy
+    : (reusing ? f.m.choice.valid : f.valid) && agents.ids.length > 0 && baseOk && promptOk && !p.busy;
   const go = () => {
     if (!ready) return;
+    if (handTo) {
+      setHanded(prompt);
+      p.onHandoff?.({ bot: handTo.name, ...(handTo.clientId ? { clientId: handTo.clientId } : {}), prompt });
+      return;
+    }
     const host = wh.multi && !reusing ? { host: wh.host } : {};
     const fresh = idle && !reuse ? { newWorktree: true } : {};
     if (p.pr) p.onConfirm({ ...f.request(), ...host, ...fresh, baseBranch: p.pr.headRef, prompt, pr: true });
@@ -379,7 +428,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
           onClick={go}
         >
           {p.busy ? <span className="spinner" aria-hidden="true" /> : null}
-          {p.busy ? 'Dispatching...' : 'Dispatch'}
+          {handTo && bot ? (p.busy ? `Handing to ${bot.label}...` : `Hand to ${bot.label}`) : p.busy ? 'Dispatching...' : 'Dispatch'}
           <KeyCap>Enter</KeyCap>
         </button>,
       ]}
@@ -387,7 +436,21 @@ export function DispatchDialog(p: DispatchDialogProps) {
       <p className="muted small">
         {repoLabel(repo)} #{number}
       </p>
-      {idle ? (
+      {canHand ? (
+        <>
+          <DispatchModeSwitch mode={mode} botsOff={pickable.length === 0} disabled={p.busy} onMode={setMode} />
+          {bots.note && !(handTo && p.error) ? <span className="muted small">{bots.note}</span> : null}
+        </>
+      ) : null}
+      {handTo && bot ? (
+        <>
+          <BotSelect options={bots.options} value={bot.key} disabled={p.busy} onPick={setBotKey} />
+          <span className="muted small">
+            {handTo.name} gets this prompt in its Chat. It picks the worktree, agent and model.
+            {p.pr ? null : ' Nod leaves the issue status and assignees as they are.'}
+          </span>
+        </>
+      ) : idle ? (
         <ReuseChoice idle={idle} reuse={reuse} onReuse={setReuse} wh={wh} busy={p.busy} />
       ) : wh.multi ? (
         <>
@@ -397,8 +460,8 @@ export function DispatchDialog(p: DispatchDialogProps) {
           <HostFallback fallback={wh.fallback} />
         </>
       ) : null}
-      <DispatchFields f={f} agents={p.agents} hideName={reusing} />
-      {p.pr ? (
+      {handTo ? null : <DispatchFields f={f} agents={agents.ids} labels={agents.labels} hideName={reusing} note={agents.note} />}
+      {handTo ? null : p.pr ? (
         <>
           <label className="field-label" htmlFor="dp-head">
             Head branch
@@ -423,7 +486,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
       <label className="field-label" htmlFor="dp-prompt">
         Prompt
       </label>
-      <textarea id="dp-prompt" rows={9} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      <textarea id="dp-prompt" rows={9} value={prompt} onChange={(e) => setEdited(e.target.value)} />
       <span className="muted small">{prompt.length} / 4000</span>
       {p.error ? (
         <p className="dispatch-error" role="alert">

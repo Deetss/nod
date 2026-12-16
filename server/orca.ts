@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { LOCAL_HOST } from '../shared/orca-hosts';
 import { repoName } from '../shared/repo-name';
 import { parseBotList, type BotsResponse } from '../shared/orca-bots';
+import { parseInstalledAgents, resolveAgent, unknownAgentMessage, type AgentsResponse } from '../shared/orca-agents';
 import { DEFAULT_SETTINGS, type Settings } from '../shared/settings';
 import { dispatchArgs, launchArgs, parseCreated, type DispatchBody, type DispatchResult } from './orca-dispatch';
 import { execBinary, OrcaUnavailable, timedOut, type OrcaExec } from './orca-exec';
 import { OrcaFake } from './orca-fake';
-import { botListFailure, botSendArgs, HandoffIds, handoffFailure, outcomeLost, probeArgs, probeProblem } from './orca-handoff';
+import { agentListFailure, botListFailure, botSendArgs, HandoffIds, handoffFailure, outcomeLost, probeArgs, probeProblem } from './orca-handoff';
 
 export { execBinary, OrcaUnavailable, timedOut, type OrcaExec };
 
@@ -80,11 +81,19 @@ export interface OrcaOptions {
 const BOT_TIMEOUT_MS = 15_000;
 const ROUTE_OK_MS = 10 * 60_000;
 const ROUTE_BAD_MS = 60_000;
+const AGENTS_TIMEOUT_MS = 15_000;
+const AGENTS_TTL_MS = 60_000;
 
 /** A bot on this computer, or on the paired computer `clientId`. */
 export interface BotAddress {
   name: string;
   clientId?: string;
+}
+
+/** A dispatch failure for the person who clicked. Orca's unknown-agent error says what to do instead. */
+export function dispatchFailure(message: string, agent: string, host: string): string {
+  if (/unknown (tui )?agent/i.test(message)) return `Orca on ${host} cannot start "${agent}". Pick an agent Orca lists there, then dispatch again.`;
+  return `Dispatch failed: ${message}`;
 }
 
 /** Finds the `orca-ide` binary, maps issue repos to Orca repos per host, and starts worktrees. */
@@ -103,6 +112,7 @@ export class Orca {
   private route: { until: number; problem: Promise<string | undefined> } | undefined;
   private readonly handoffs: HandoffIds;
   private readonly repos = new Map<string, { map: Map<string, string>; at: number }>();
+  private readonly agentLists = new Map<string, { res: AgentsResponse; at: number }>();
 
   constructor(opts: OrcaOptions = {}) {
     this.exec = opts.exec ?? execBinary;
@@ -184,8 +194,37 @@ export class Orca {
       this.logRaw('dispatch failed', e);
       if (timedOut(e)) return { ok: false, message: DISPATCH_TIMEOUT };
       const message = cliErrorMessage(e instanceof Error ? e.message : '');
-      return { ok: false, message: `Dispatch failed: ${message}` };
+      return { ok: false, message: dispatchFailure(message, b.agent, host) };
     }
+  }
+
+  /**
+   * The agent CLIs Orca can start on `host`, from `orca-ide agent installed`. Never throws. A good
+   * answer is kept for a minute; a failure is asked again on the next call.
+   */
+  async installedAgents(host: string): Promise<AgentsResponse> {
+    const cached = this.agentLists.get(host);
+    if (cached && this.now() - cached.at <= AGENTS_TTL_MS) return cached.res;
+    try {
+      const agents = parseInstalledAgents(await this.cli(['agent', 'installed', '--json'], AGENTS_TIMEOUT_MS, host));
+      const res: AgentsResponse = { ok: true, host, agents };
+      this.agentLists.set(host, { res, at: this.now() });
+      return res;
+    } catch (e) {
+      this.logRaw(`agent list failed on ${host}`, e);
+      return { ok: false, host, message: agentListFailure(e) };
+    }
+  }
+
+  /**
+   * The agent id to start on `host`: the requested one, or its current id when it is a legacy one.
+   * Checked against what Orca detects there, or against Settings when Orca cannot say.
+   */
+  async agentFor(requested: string, host: string): Promise<{ ok: true; agent: string } | { ok: false; message: string }> {
+    const detected = await this.installedAgents(host);
+    const known = detected.ok ? detected.agents.map((a) => a.id) : this.settings.orcaAgents;
+    const agent = resolveAgent(requested, known);
+    return agent ? { ok: true, agent } : { ok: false, message: unknownAgentMessage(requested, host, known) };
   }
 
   /** This computer's Orca bots and its paired computers' bots, with any problem handing work to them. Never throws. */
@@ -265,7 +304,7 @@ export class Orca {
       this.logRaw('launch failed', e);
       if (timedOut(e)) return { ok: false, message: DISPATCH_TIMEOUT };
       const message = cliErrorMessage(e instanceof Error ? e.message : '');
-      return { ok: false, message: `Dispatch failed: ${message}` };
+      return { ok: false, message: dispatchFailure(message, b.agent, host) };
     }
   }
 

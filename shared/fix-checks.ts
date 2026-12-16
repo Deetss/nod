@@ -1,4 +1,5 @@
-import type { OrcaDispatchRequest } from './orca';
+import { prBotPrompt, type OrcaDispatchRequest } from './orca';
+import { quoteInline, threadLink } from './quoted-text';
 import type { BotSettings } from './settings';
 import type { CheckItem, PrDetail } from './types';
 
@@ -103,22 +104,43 @@ const EVIDENCE_STEPS = [
   'After the edit, confirm with gh pr checks that they passed.',
 ];
 
-const checkLines = (checks: readonly CheckItem[]): string[] =>
-  checks.map((c) => `- ${c.name}: ${c.url ?? ''}`.trimEnd());
+const CHECK_NAME_MAX = 200;
+const CHECK_URL_MAX = 500;
 
-/** Default Orca prompt. The agent reads the logs itself; none are pasted in. */
-export function fixPrompt(repo: string, number: number, headRef: string, failing: readonly CheckItem[]): string {
+/** Any app can name a check and set its link, so the name is quoted, and so is a link that is not a plain GitHub one. */
+const checkLines = (checks: readonly CheckItem[]): string[] =>
+  checks.map((c) => {
+    const url = threadLink(c.url) ?? (c.url ? quoteInline(c.url, CHECK_URL_MAX) : '');
+    return `- ${quoteInline(c.name, CHECK_NAME_MAX)}: ${url}`.trimEnd();
+  });
+
+/** The failing checks and how to fix each kind. `push` says where a code fix goes. */
+function checkSteps(failing: readonly CheckItem[], push: string): string[] {
   const evidence = failing.filter((c) => isEvidenceCheck(c.name));
   const code = failing.filter((c) => !isEvidenceCheck(c.name));
   return [
-    `Fix the failing checks on ${repo}#${number} (${headRef}).`,
-    ...(code.length > 0
-      ? ['Failing checks:', ...checkLines(code), 'Read the logs with gh run view. Push the fix to this branch.']
-      : []),
+    ...(code.length > 0 ? ['Failing checks:', ...checkLines(code), `Read the logs with gh run view. ${push}`] : []),
     ...(evidence.length > 0 ? ['PR evidence checks:', ...checkLines(evidence), ...EVIDENCE_STEPS] : []),
+  ];
+}
+
+/** Default Orca prompt. The agent reads the logs itself; none are pasted in. */
+export function fixPrompt(repo: string, number: number, headRef: string, failing: readonly CheckItem[]): string {
+  return [
+    `Fix the failing checks on ${repo}#${number} (${headRef}).`,
+    ...checkSteps(failing, 'Push the fix to this branch.'),
     UNTRUSTED,
   ].join('\n');
 }
+
+/** The same job for an Orca bot, which is not in a worktree of the PR. */
+export const botFixPrompt = (repo: string, number: number, headRef: string, failing: readonly CheckItem[]): string =>
+  prBotPrompt(
+    repo,
+    number,
+    headRef,
+    [`Fix the failing checks on ${repo}#${number}.`, ...checkSteps(failing, 'Push the fix to the head branch.')].join('\n'),
+  );
 
 /** The one-tap checks dispatch, with the Fix dialog's defaults. The server adds the agent's last model. */
 export function checksDispatch(detail: PrDetail, agent: string): OrcaDispatchRequest {
@@ -138,7 +160,8 @@ export type FixStatus = { ok: boolean; text: string };
 
 export const botStatus = (n: number, b: BotSettings): FixStatus => ({ ok: true, text: `${b.name} asked to fix ${checksNoun(n)}` });
 export const orcaStatus = (worktree: string): FixStatus => ({ ok: true, text: `Orca worktree ${worktree} started` });
-export const failedStatus: FixStatus = { ok: false, text: 'Fix request failed. Try again from Fix' };
+export const handedStatus = (name: string): FixStatus => ({ ok: true, text: `Handed to ${name}` });
+export const failedStatus: FixStatus = { ok: false, text: 'Fix request failed. Try again from Fix failing' };
 
 /** Stable key for the failing set; the status line ends when it changes. */
 export const failingKey = (failing: readonly CheckItem[]): string => failing.map((c) => c.name).sort().join('\n');

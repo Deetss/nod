@@ -1,14 +1,18 @@
 import { z } from 'zod';
 import { effortLevel, modelId } from '../shared/agent-models';
+import { agentId } from '../shared/orca-agents';
 import { hostName } from '../shared/orca-hosts';
 import { DEFAULT_SETTINGS } from '../shared/settings';
 import { REPO_RE } from './provider';
 
-/** The dispatch request schema; `agents` is the allowed agent ids. Orca rejects ids it does not know. */
-export const dispatchBodyFor = (agents: readonly string[]) => z.object({
+/**
+ * The dispatch request schema. `agents` limits the agent to those ids; without it any well-formed id
+ * passes and the route checks it against the agents Orca detects on the host.
+ */
+export const dispatchBodyFor = (agents?: readonly string[]) => z.object({
   repo: z.string().regex(REPO_RE),
   number: z.number().int().positive(),
-  agent: z.string().refine((a) => agents.includes(a), 'Unknown agent'),
+  agent: agentId.refine((a) => !agents || agents.includes(a), 'Unknown agent'),
   name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,60}$/),
   baseBranch: z
     .string()

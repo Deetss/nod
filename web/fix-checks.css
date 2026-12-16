@@ -93,11 +93,14 @@ html[data-density='comfortable'] .checks-card .check-row {
   outline: none;
 }
 
+/* Rows grow when the sub line wraps. */
 .fix-menu-row {
-  height: 44px;
+  min-height: 44px;
+  height: auto;
+  padding: 3px 8px;
 }
 
-/* Resolve conflicts menu: wider, left aligned under its button, rows grow for a wrapping sub line. */
+/* Resolve conflicts menu: wider, left aligned under its button. */
 .fix-menu-wide {
   width: 340px;
 }
@@ -109,12 +112,6 @@ html[data-density='comfortable'] .checks-card .check-row {
 
 .fix-menu-wide .fix-menu-sub {
   max-width: 270px;
-}
-
-.fix-menu-wide .fix-menu-row {
-  min-height: 44px;
-  height: auto;
-  padding: 3px 8px;
 }
 
 .fix-menu-row.is-disabled {

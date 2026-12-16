@@ -274,7 +274,8 @@ export function createApp(opts: AppOptions): Hono {
   const settings = opts.settings ?? DEFAULT_SETTINGS;
   const orca = opts.orca ?? new Orca({ settings });
   const issueActionBody = issueActionBodyFor(statusNames(settings));
-  const dispatchSchema = dispatchBodyFor(settings.orcaAgents);
+  // The agent is checked per host in the route, against what Orca detects there.
+  const dispatchSchema = dispatchBodyFor();
   const prCommentBody = prCommentBodyFor(settings.bot.command);
   const devices = opts.devices ?? DeviceStore.memory();
   const codes = opts.pairing ?? new PairingCodes();
@@ -835,9 +836,11 @@ export function createApp(opts: AppOptions): Hono {
   mutating.post('/orca/dispatch', async (c) => {
     const parsed = dispatchSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Bad request' }, 400);
-    const body = parsed.data;
-    const pick = await resolveHost(orcaSessions, orcaPrefs, body.host, body.repo);
+    const pick = await resolveHost(orcaSessions, orcaPrefs, parsed.data.host, parsed.data.repo);
     if (!pick.ok) return c.json({ error: pick.error }, pick.status);
+    const agent = await orca.agentFor(parsed.data.agent, pick.host);
+    if (!agent.ok) return c.json({ error: agent.message }, 400);
+    const body = { ...parsed.data, agent: agent.agent };
     const chosen = body.model !== undefined;
     const remembered = orcaPrefs.get().dispatch[body.agent];
     const req = chosen ? body : { ...body, ...remembered };

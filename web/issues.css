@@ -1021,6 +1021,22 @@ html[data-density='compact'] .filter-row .dd-btn > svg {
 
 .dispatch-dialog {
   width: min(560px, calc(100vw - 32px));
+  /* A fixed top, so switching between New worker and Orca bot only moves what is below the switch. */
+  align-self: flex-start;
+  margin-top: 44px;
+}
+
+/* Equal fixed columns, so the bold active label does not move the divider. */
+.dispatch-dialog .dp-mode {
+  display: inline-grid;
+  grid-template-columns: repeat(2, 128px);
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+
+.dispatch-dialog .dp-mode button:disabled:not(.is-active) {
+  color: var(--fgColor-disabled);
+  cursor: not-allowed;
 }
 
 /* Model and Effort side by side under Agent (docs/design/dispatch-model-spec.md) */

@@ -25,14 +25,19 @@ export const normLogin = (s: string): string => s.replace(/\[bot\]$/i, '').toLow
 /** True when the reviewer is configured: both fields set. Otherwise nothing is a finding. */
 export const reviewerOn = (r: ReviewerSettings): boolean => r.login.trim() !== '' && r.threadMarker.trim() !== '';
 
+/** Who a review workflow posts as when it runs on the repo's own token, without its app's login. */
+const ACTIONS_LOGIN = 'github-actions';
+
+const byReviewer = (author: string, r: ReviewerSettings): boolean => [normLogin(r.login), ACTIONS_LOGIN].includes(normLogin(author));
+
 /**
- * Reads one thread as a finding. The first comment must be by the reviewer login, start with the
- * marker, and open with `**Blocker**:` or `**Major**:`. Anything else is an ordinary thread.
+ * Reads one thread as a finding. The first comment must be by the reviewer login or GitHub Actions,
+ * start with the marker, and open with `**Blocker**:` or `**Major**:`. Anything else is an ordinary thread.
  */
 export function findingOf(t: ThreadItem, r: ReviewerSettings): Finding | undefined {
   if (!reviewerOn(r)) return undefined;
   const [root] = t.comments;
-  if (!root || normLogin(root.author) !== normLogin(r.login)) return undefined;
+  if (!root || !byReviewer(root.author, r)) return undefined;
   const body = commentText(t).trim();
   if (!body.startsWith(r.threadMarker)) return undefined;
   const after = body.slice(r.threadMarker.length);

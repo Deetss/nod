@@ -11,7 +11,10 @@ export interface FixRow {
 }
 
 /** What the rows read from the controls. The phone passes a plain object. */
-export type FixRowInput = Pick<MenuControls, 'mode' | 'disabled' | 'orca' | 'busy' | 'busyKind' | 'count' | 'all'>;
+export type FixRowInput = Pick<MenuControls, 'mode' | 'disabled' | 'orca' | 'busy' | 'busyKind' | 'count' | 'all'> & {
+  /** The phone's dispatch starts a worker and has no bot choice. */
+  workerOnly?: boolean;
+};
 
 const DISPATCHING = 'Dispatching...';
 const POSTING = 'Posting...';
@@ -97,7 +100,7 @@ function checkRowsFor(fix: FixRowInput): FixRow[] {
     rows.push({
       kind: 'dispatch',
       title: 'Dispatch with Orca',
-      sub: off ?? (unmapped ? UNMAPPED : 'New worktree on the PR branch'),
+      sub: off ?? (unmapped ? UNMAPPED : fix.workerOnly ? 'New worktree on the PR branch' : 'A new worker or an Orca bot'),
       disabled: off !== undefined || unmapped,
     });
   }

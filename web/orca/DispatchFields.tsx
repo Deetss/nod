@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_AGENT, type OrcaDispatchRequest } from '../../shared/orca';
+import { resolveAgent } from '../../shared/orca-agents';
 import { ModelFields, refreshOrcaModels, useModelChoice, useOrcaModels } from './ModelFields';
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,60}$/;
 
-/** Agent, model and worktree name for an Orca dispatch, starting on the agent last dispatched with. */
-export function useDispatchFields(agents: readonly string[], initialName: string) {
-  const [agent, setAgentRaw] = useState(agents.includes(DEFAULT_AGENT) ? DEFAULT_AGENT : (agents[0] ?? DEFAULT_AGENT));
+const fallbackAgent = (agents: readonly string[], preferred?: string): string =>
+  preferred && agents.includes(preferred) ? preferred : agents.includes(DEFAULT_AGENT) ? DEFAULT_AGENT : (agents[0] ?? DEFAULT_AGENT);
+
+/**
+ * Agent, model and worktree name for an Orca dispatch, starting on the agent last dispatched with.
+ * When `agents` changes (another host), a choice that host lacks moves to its current id or the default.
+ */
+export function useDispatchFields(agents: readonly string[], initialName: string, preferred?: string) {
+  const [agent, setAgentRaw] = useState(() => fallbackAgent(agents, preferred));
+  useEffect(() => {
+    if (agents.length === 0 || agents.includes(agent)) return;
+    setAgentRaw(resolveAgent(agent, agents) ?? fallbackAgent(agents, preferred));
+  }, [agents, agent, preferred]);
   const models = useOrcaModels();
   const agentTouched = useRef(false);
   useEffect(() => {
@@ -38,10 +49,14 @@ interface Props {
   disabled?: boolean;
   /** Reusing an existing worktree, so there is no name to give. Unpaired layout only. */
   hideName?: boolean;
+  /** The select's text per agent id; the id itself when absent. */
+  labels?: ReadonlyMap<string, string>;
+  /** A short line under the select: why the agents are not Orca's live list. */
+  note?: string;
 }
 
 /** The Agent select, Model and Effort, and the Worktree name input of the dispatch dialogs. */
-export function DispatchFields({ f, agents, paired, disabled, hideName }: Props) {
+export function DispatchFields({ f, agents, paired, disabled, hideName, labels, note }: Props) {
   const agent = (
     <>
       <label className="field-label" htmlFor="dp-agent">
@@ -50,10 +65,11 @@ export function DispatchFields({ f, agents, paired, disabled, hideName }: Props)
       <select id="dp-agent" value={f.agent} disabled={disabled} onChange={(e) => f.setAgent(e.target.value)}>
         {agents.map((a) => (
           <option key={a} value={a}>
-            {a}
+            {labels?.get(a) ?? a}
           </option>
         ))}
       </select>
+      {note ? <span className="muted small">{note}</span> : null}
     </>
   );
   const name = (

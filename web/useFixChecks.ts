@@ -5,6 +5,7 @@ import {
   fixPrompt,
   failingChecks,
   failingKey,
+  handedStatus,
   botStatus,
   isBotCheck,
   orcaCanFix,
@@ -15,6 +16,7 @@ import { canResolve, conflictsDispatch, conflictsPrompt } from '../shared/fix-co
 import { DEFAULT_AGENT, agentPrompt, dispatchedMessage, repoInOrca, type OrcaDispatchRequest, type OrcaInfo } from '../shared/orca';
 import type { CheckItem, PrDetail } from '../shared/types';
 import { api } from './api';
+import type { BotPick } from './issues/IssueDialogs';
 import { copyLink } from './phone/link-actions';
 import { bot } from './org-settings';
 import { repoLabel } from './repo-label';
@@ -78,6 +80,7 @@ export interface FixDialogState {
   close: () => void;
   postComment: (comment: string) => void;
   dispatch: (v: Omit<OrcaDispatchRequest, 'repo' | 'number'>) => void;
+  handoff: (h: BotPick) => void;
 }
 
 interface Options {
@@ -216,9 +219,34 @@ export function useFixChecks(o: Options): { controls: FixControls | undefined; d
     [detail, notify, record],
   );
 
+  /** Mails the job to a bot. A refusal shows in the open dialog, which keeps the prompt. */
+  const handoff = useCallback(
+    (h: BotPick) => {
+      if (!detail) return;
+      const { repo, number, title } = detail.summary;
+      setBusy(true);
+      setError(undefined);
+      api
+        .orcaPrHandoff({ repo, number, title, ...h })
+        .then(() => {
+          notify(true, `Handed ${repoLabel(repo)} #${number} to ${h.bot}`);
+          record(handedStatus(h.bot));
+          setDialog(undefined);
+        })
+        .catch((e: unknown) => {
+          setError(msg(e, 'Handoff failed'));
+          record(failedStatus);
+        })
+        .finally(() => setBusy(false));
+    },
+    [detail, notify, record],
+  );
+
   // The status line lasts until the set of failing checks changes or another PR opens.
-  const status =
+  const current =
     recorded && recorded.prId === prId && recorded.key === failingKey(failing) ? recorded.status : undefined;
+  // An open dialog can still retry, so a failure shows on the PR only once it closes.
+  const status = dialog && current && !current.ok ? undefined : current;
 
   if (!detail || !fixable) return { controls: undefined, dialogs: undefined };
   return {
@@ -236,6 +264,7 @@ export function useFixChecks(o: Options): { controls: FixControls | undefined; d
       close,
       postComment,
       dispatch,
+      handoff,
     },
   };
 }
