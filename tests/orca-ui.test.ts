@@ -66,6 +66,21 @@ describe('chip and card CSS rules', () => {
     expect(css).toMatch(/\.orca-chip-name\s*{[^}]*max-width:\s*160px/);
     expect(css).toMatch(/@media \(max-width: 1399px\)\s*{\s*\.orca-chip-name\s*{\s*display:\s*none/);
   });
+
+  it('drops "as" below 1399px, where the session name is hidden, so the chip reads work · working', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const css = await readFile(`${process.cwd()}/web/orca.css`, 'utf8');
+    const narrow = css.slice(css.indexOf('@media (max-width: 1399px)'));
+    expect(narrow).toMatch(/\.orca-chip-name \+ \.orca-chip-profile \.orca-chip-as\s*{\s*display:\s*none/);
+    const el = render(
+      createElement(OrcaChip, { input: { kind: 'one', session: { name: 'issue-4', state: 'working', profile: 'work' } } }),
+    );
+    expect(el.querySelector('.orca-chip-name + .orca-chip-profile .orca-chip-as')?.textContent).toBe('as ');
+    const shown = [...el.querySelectorAll('.orca-chip-profile, .orca-chip-word')].map((n) =>
+      [...n.childNodes].filter((c) => !(c instanceof HTMLElement && c.classList.contains('orca-chip-as'))).map((c) => c.textContent).join(''),
+    );
+    expect(shown.join(' ')).toBe('work · working');
+  });
 });
 
 describe('chipInputFor', () => {

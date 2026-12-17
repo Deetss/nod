@@ -87,7 +87,12 @@ export function OrcaChip({ input }: { input: ChipInput }) {
   const { state, host, profile } = input.session;
   const name = sessionLabel(input.session);
   // Its own span: narrow windows hide the session name but keep the account visible.
-  const as = profile ? <span className="orca-chip-profile">{`as ${profile}`}</span> : null;
+  const as = profile ? (
+    <span className="orca-chip-profile">
+      <span className="orca-chip-as">as </span>
+      {profile}
+    </span>
+  ) : null;
   if (input.offline !== undefined && host) {
     const text = `Orca session ${name} on ${host}, ${input.offline}`;
     return (

@@ -87,6 +87,11 @@
     display: none;
   }
 
+  /* With the name gone, the profile reads `work · working`, not `as work`. */
+  .orca-chip-name + .orca-chip-profile .orca-chip-as {
+    display: none;
+  }
+
   /* A row with a chip may wrap it to a second line instead of dropping its label. */
   html[data-density='comfortable'] .row-ci:has(.orca-chip) {
     height: auto;
