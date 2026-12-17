@@ -38,7 +38,7 @@ export function fixtureProfiles(kind: string | undefined, now: number): ClauthPr
     case 'full':
       return {
         ...base,
-        profiles: [work, { ...side, fiveHour: 100, fiveHourResets: new Date(now + 2 * 3_600_000).toISOString() }, spare],
+        profiles: [{ ...work, fiveHour: 100, fiveHourResets: new Date(now + 2 * 3_600_000).toISOString() }, side, spare],
       };
     default:
       return { ...base, profiles: [work, side, spare] };
@@ -75,7 +75,8 @@ export class ClauthReader {
     if (host !== LOCAL_HOST) return none(host);
     if (this.cached && this.now() - this.cached.at < CACHE_MS) return this.cached.value;
     const value = await this.read();
-    this.cached = { at: this.now(), value };
+    // A failed read is not cached, so Retry reads again.
+    this.cached = value.error ? undefined : { at: this.now(), value };
     return value;
   }
 

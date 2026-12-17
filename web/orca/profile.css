@@ -99,9 +99,9 @@
   margin: 0 4px;
   padding: 0 8px;
   display: grid;
-  grid-template-columns: 50px 42px 18px 40px 32px 18px 40px 32px minmax(0, 1fr) 18px;
+  grid-template-columns: 44px 36px 16px 34px 32px 16px 34px 32px minmax(0, 1fr) 16px;
   align-items: center;
-  column-gap: 4px;
+  column-gap: 6px;
   font: 400 12px/18px var(--fontStack-system);
   color: var(--fgColor-default);
   border-radius: 6px;
@@ -141,11 +141,15 @@
 }
 
 .profile-row-note {
-  grid-column: 3 / -1;
+  grid-column: 3 / 9;
   color: var(--fgColor-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.profile-row.is-out .profile-row-note {
+  grid-column: 3 / -1;
 }
 
 .profile-row-tag {
@@ -159,7 +163,7 @@
 }
 
 .profile-bar.progress {
-  width: 40px;
+  width: 34px;
 }
 
 .profile-bar > .is-high {

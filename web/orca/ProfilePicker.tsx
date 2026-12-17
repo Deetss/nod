@@ -17,6 +17,7 @@ export function useClauthProfiles(host: string, repo: string, enabled: boolean) 
   const [res, setRes] = useState<ClauthProfilesResponse>();
   const [loading, setLoading] = useState(false);
   const [picked, setPicked] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -32,7 +33,7 @@ export function useClauthProfiles(host: string, repo: string, enabled: boolean) 
     return () => {
       live = false;
     };
-  }, [host, repo, enabled]);
+  }, [host, repo, enabled, attempt]);
   const profiles = res?.profiles ?? [];
   const start = startProfile(profiles, res?.saved);
   const value = picked ?? start.name;
@@ -46,6 +47,7 @@ export function useClauthProfiles(host: string, repo: string, enabled: boolean) 
     savedOut: picked === undefined ? start.savedOut : undefined,
     allOut: allOut === true,
     pick: setPicked,
+    retry: () => setAttempt((n) => n + 1),
     /** The request field: a name, or `null` for the host's own account. Absent when the picker is hidden. */
     request: (): { profile?: string | null } => (shown && !loading ? { profile: res?.error ? null : (value ?? null) } : {}),
   };
@@ -120,6 +122,11 @@ export function ProfileField({ c, hostLabel, disabled, now = Date.now() }: Field
           <span>{`Could not read clauth on ${hostLabel}.`}</span>
         </p>
         <span className="muted small">The host is online; only the clauth read failed. Dispatch runs under the host default account.</span>
+        <span>
+          <button type="button" className="btn profile-retry" disabled={disabled} onClick={c.retry}>
+            Retry
+          </button>
+        </span>
       </div>
     );
   }

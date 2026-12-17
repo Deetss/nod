@@ -56,6 +56,8 @@ async function main(): Promise<void> {
   const devices = await DeviceStore.open();
   const activity = fixtures ? ActivityStore.memory() : await ActivityStore.open();
   const orcaPrefs = fixtures ? OrcaPrefsStore.memory() : await OrcaPrefsStore.open();
+  // Screenshot fixtures: one fixture session runs under a clauth profile, so its chip names it.
+  if (fixtures && process.env.NOD_CLAUTH_FIXTURE) orcaPrefs.rememberLaunch('local', 'fixture-acme-api::/fixture/crew-issue-412', 'work');
   const vapid = phone ? await loadOrCreateVapid() : undefined;
   const assetLinks = phone ? await loadAssetLinks(settings.android.packageId) : undefined;
   const pushSender = vapid ? webPushSender(vapid, settings.push.contact) : undefined;

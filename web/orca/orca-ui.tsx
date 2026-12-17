@@ -61,7 +61,7 @@ export function outputAgo(at: number | undefined, now: number = Date.now()): str
 
 /** `offline` is the word for a session whose host stopped answering, such as `offline 2h`. */
 export type ChipInput =
-  | { kind: 'one'; session: Pick<SessionView, 'name' | 'state'> & { host?: string }; offline?: string }
+  | { kind: 'one'; session: Pick<SessionView, 'name' | 'state' | 'profile'> & { host?: string }; offline?: string }
   | { kind: 'many'; count: number };
 
 /**
@@ -84,14 +84,17 @@ export function OrcaChip({ input }: { input: ChipInput }) {
       </span>
     );
   }
-  const { state, host } = input.session;
+  const { state, host, profile } = input.session;
   const name = sessionLabel(input.session);
+  // Its own span: narrow windows hide the session name but keep the account visible.
+  const as = profile ? <span className="orca-chip-profile">{`as ${profile}`}</span> : null;
   if (input.offline !== undefined && host) {
     const text = `Orca session ${name} on ${host}, ${input.offline}`;
     return (
       <span className="ci orca-chip orca-chip-host is-offline" aria-label={text} title={text}>
         <StateGlyph state="unknown" />
         <span className="orca-chip-host-name">{host}</span>
+        {as}
         <span className="orca-chip-word">{` · ${input.offline}`}</span>
       </span>
     );
@@ -102,6 +105,7 @@ export function OrcaChip({ input }: { input: ChipInput }) {
       <span className={`ci orca-chip orca-chip-host orca-chip-${state}`} aria-label={text} title={text}>
         <StateGlyph state={state} />
         <span className="orca-chip-host-name">{host}</span>
+        {as}
         <span className="orca-chip-word">{` · ${STATE_WORD[state]}`}</span>
       </span>
     );
@@ -110,8 +114,9 @@ export function OrcaChip({ input }: { input: ChipInput }) {
   return (
     <span className={`ci orca-chip orca-chip-${state}`} aria-label={text} title={text}>
       <StateGlyph state={state} />
-      <span className="orca-chip-name">{name}</span>
-      <span className="orca-chip-word">{STATE_WORD[state]}</span>
+      <span className="orca-chip-name">{input.session.name}</span>
+      {as}
+      <span className="orca-chip-word">{profile ? `· ${STATE_WORD[state]}` : STATE_WORD[state]}</span>
     </span>
   );
 }
