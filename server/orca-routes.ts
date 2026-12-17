@@ -4,8 +4,18 @@ import { DISPATCH_ALL_MAX } from '../shared/findings';
 import { LOCAL_HOST, hostName, type HostPrefs, type HostStatus } from '../shared/orca-hosts';
 import { matchSessions, matchWorktrees, relatedToIssue, type Matched, type MatchedWorktree } from '../shared/orca-match';
 import { prepareSend } from '../shared/orca-message';
-import { patchHost, prefsPatchBody, type OrcaPrefs } from '../shared/orca-prefs';
-import { SEND_MAX, type OrcaPrefsView, type OrcaSessionsResponse, type PrSessions, type SessionCandidate, type SessionView, type WorktreeView } from '../shared/orca-sessions';
+import { launchKey, patchHost, prefRepo, prefsPatchBody, type OrcaPrefs } from '../shared/orca-prefs';
+import {
+  SEND_MAX,
+  type OrcaPrefsView,
+  type OrcaSessionsResponse,
+  type PrSessions,
+  type SessionCandidate,
+  type SessionView,
+  type WorktreeCandidate,
+  type WorktreeView,
+} from '../shared/orca-sessions';
+import type { ClauthReader } from './clauth';
 import { botHandoffBody, handoffSubject, handoffText } from '../shared/orca-bots';
 import { promptHandoffBody, promptHandoffSubject, promptHandoffText, type HandoffKind } from '../shared/orca-agents';
 import { writeBrief, writeBriefFile } from './dispatch-brief';
@@ -24,6 +34,7 @@ export interface OrcaRouteDeps {
   prefs: OrcaPrefsStore;
   notifier: OrcaNotifier;
   provider: Provider;
+  clauth: ClauthReader;
   /** Where long sends are written. Defaults to the state folder. */
   dispatchDir?: string;
 }
@@ -49,6 +60,7 @@ const view = (m: Matched): SessionView => ({
   branch: m.session.branch,
   via: m.via,
   reason: m.reason,
+  ...(m.session.profile ? { profile: m.session.profile } : {}),
   ...(m.session.lastOutputAt ? { lastOutputAt: m.session.lastOutputAt } : {}),
 });
 
@@ -67,13 +79,52 @@ const prefsView = (p: OrcaPrefs): OrcaPrefsView => ({
   enabled: p.enabled,
   repos: p.repos,
   hosts: p.hosts,
+  profiles: p.profiles,
   ...(p.defaultHost ? { defaultHost: p.defaultHost } : {}),
 });
+
+/**
+ * Tags each session with the clauth profile Nod launched its worktree under. A profile launch whose
+ * worktree has no agent row (Orca did not detect claude in the terminal) becomes a `terminal` session,
+ * so the issue still shows who runs it; Nod cannot send to it.
+ */
+export function withProfiles(
+  sessions: readonly SessionCandidate[],
+  worktrees: readonly WorktreeCandidate[],
+  launched: Readonly<Record<string, string>>,
+): SessionCandidate[] {
+  const out = sessions.map((s) => {
+    const profile = launched[launchKey(s.host, s.worktreeId)];
+    return profile ? { ...s, profile } : s;
+  });
+  const withAgent = new Set(sessions.map((s) => launchKey(s.host, s.worktreeId)));
+  for (const w of worktrees) {
+    const key = launchKey(w.host, w.worktreeId);
+    const profile = launched[key];
+    if (!profile || withAgent.has(key)) continue;
+    out.push({
+      id: `${w.worktreeId}|clauth`,
+      host: w.host,
+      worktreeId: w.worktreeId,
+      name: w.name,
+      state: 'terminal',
+      ...(w.repo ? { repo: w.repo } : {}),
+      branch: w.branch,
+      linkedPrs: w.linkedPrs,
+      linkedIssues: w.linkedIssues,
+      profile,
+      live: true,
+      ...(w.lastOutputAt ? { lastOutputAt: w.lastOutputAt } : {}),
+    });
+  }
+  return out;
+}
 
 /** Related and possible sessions on every online host for every open PR that has any. One shared snapshot serves all rows. */
 export async function sessionsResponse(deps: OrcaRouteDeps, state: string | undefined): Promise<OrcaSessionsResponse> {
   const snap = await deps.sessions.snapshot();
   const prefs = deps.prefs.get();
+  const sessions = withProfiles(snap.sessions, snap.worktrees, prefs.launched);
   const out: OrcaSessionsResponse = {
     available: snap.available,
     at: snap.at,
@@ -87,7 +138,7 @@ export async function sessionsResponse(deps: OrcaRouteDeps, state: string | unde
   for (const pr of inbox.prs) {
     const chosen = prefs.chosen[pr.id];
     const target = { repo: pr.repo, number: pr.number, headRef: pr.headRef, closes: pr.closes };
-    const m = matchSessions(target, snap.sessions, chosen);
+    const m = matchSessions(target, sessions, chosen);
     const idle = matchWorktrees(target, snap.worktrees, chosen).filter((w) => !w.worktree.live);
     if (m.related.length === 0 && m.possible.length === 0 && idle.length === 0) continue;
     const picked = m.related.find((r) => r.via === 'chosen');
@@ -98,7 +149,7 @@ export async function sessionsResponse(deps: OrcaRouteDeps, state: string | unde
       ...(idle.length > 0 ? { idle: idle.map(idleView) } : {}),
     };
   }
-  return { ...out, byPr, byIssue: await issueSessions(deps, state, snap.sessions) };
+  return { ...out, byPr, byIssue: await issueSessions(deps, state, sessions) };
 }
 
 /** Sessions Orca links to each open issue. An issue lookup that fails leaves the PR sessions intact. */
@@ -146,6 +197,16 @@ export function registerOrcaRoutes(app: Hono, mutating: Hono, deps: OrcaRouteDep
   app.get('/api/orca/sessions', async (c) => c.json(await sessionsResponse(deps, state(c.req.query('state')))));
 
   app.get('/api/orca/hosts', async (c) => c.json(await hostList(deps.sessions)));
+
+  // The clauth profiles on a host, for the Dispatch picker. A host without clauth answers available: false.
+  app.get('/api/orca/profiles', async (c) => {
+    const host = hostName.safeParse(c.req.query('host') ?? LOCAL_HOST);
+    const repo = prefRepo.safeParse((c.req.query('repo') ?? '').toLowerCase());
+    if (!host.success) return c.json({ error: 'Bad host' }, 400);
+    const res = await deps.clauth.profiles(host.data);
+    const saved = repo.success ? deps.prefs.get().profiles[repo.data] : undefined;
+    return c.json(saved && res.available ? { ...res, saved } : res);
+  });
 
   // Settings > Hub reads the saved host choices; writes go through POST /api/orca/prefs.
   app.get('/api/orca/host-prefs', (c) => {

@@ -30,6 +30,7 @@ import './status-box.css';
 import './pr-detail.css';
 import './orca.css';
 import './orca/hosts.css';
+import './orca/profile.css';
 import './timeline.css';
 import './findings.css';
 import './dispatch-all.css';

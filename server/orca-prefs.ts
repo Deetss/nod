@@ -6,6 +6,7 @@ import {
   parseOrcaPrefs,
   withChosen,
   withDispatchChoice,
+  withLaunched,
   type ChosenSession,
   type DispatchChoice,
   type OrcaPrefs,
@@ -57,6 +58,11 @@ export class OrcaPrefsStore {
 
   rememberDispatch(agent: string, choice: DispatchChoice): OrcaPrefs {
     return this.set(withDispatchChoice(this.value, agent, choice));
+  }
+
+  /** Records the clauth profile a dispatch launched under, so the chip can name it. */
+  rememberLaunch(host: string, worktreeId: string, profile: string): OrcaPrefs {
+    return this.set(withLaunched(this.value, host, worktreeId, profile));
   }
 
   private set(next: OrcaPrefs): OrcaPrefs {

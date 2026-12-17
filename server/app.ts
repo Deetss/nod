@@ -40,6 +40,8 @@ import { ActivityStore } from './activity-store';
 import type { ActionResult } from '../shared/types';
 import { OrcaNotifier, type NotifyRequest } from './notify-orca';
 import { OrcaPrefsStore } from './orca-prefs';
+import { ClauthReader } from './clauth';
+import { dispatchProfile, rememberProfile } from './clauth-dispatch';
 import { registerOrcaRoutes, resolveHost } from './orca-routes';
 import { dispatchWithReuse } from './orca-reuse';
 import { registerConnectionsRoutes } from './connections';
@@ -106,6 +108,8 @@ export interface AppOptions {
   orcaPrefs?: OrcaPrefsStore;
   /** Cached Orca session reads. Defaults to one over `orca`. */
   orcaSessions?: OrcaSessions;
+  /** Reads clauth profiles for the Dispatch picker. */
+  clauth?: ClauthReader;
   /** The models each agent offers in Dispatch with Orca. Defaults to reading the CLIs. */
   agentModels?: Pick<AgentModelCatalog, 'get'>;
   /** The background sync, so a returning viewer can ask for a poll now. `failures` feeds Connections. */
@@ -283,6 +287,7 @@ export function createApp(opts: AppOptions): Hono {
   const orcaPrefs = opts.orcaPrefs ?? OrcaPrefsStore.memory();
   const agentModels = opts.agentModels ?? new AgentModelCatalog({ fixtures: orca.fake !== undefined });
   const orcaSessions = opts.orcaSessions ?? new OrcaSessions(orca);
+  const clauth = opts.clauth ?? new ClauthReader({ fixtures: orca.fake !== undefined, fixtureKind: process.env.NOD_CLAUTH_FIXTURE });
   const notifier = new OrcaNotifier({
     orca,
     sessions: orcaSessions,
@@ -840,7 +845,9 @@ export function createApp(opts: AppOptions): Hono {
     if (!pick.ok) return c.json({ error: pick.error }, pick.status);
     const agent = await orca.agentFor(parsed.data.agent, pick.host);
     if (!agent.ok) return c.json({ error: agent.message }, 400);
-    const body = { ...parsed.data, agent: agent.agent };
+    const profile = await dispatchProfile(clauth, orcaPrefs.get(), parsed.data, pick.host);
+    if (!profile.ok) return c.json({ error: profile.error }, 400);
+    const body = { ...parsed.data, agent: agent.agent, profile: profile.name ?? null };
     const chosen = body.model !== undefined;
     const remembered = orcaPrefs.get().dispatch[body.agent];
     const req = chosen ? body : { ...body, ...remembered };
@@ -848,6 +855,7 @@ export function createApp(opts: AppOptions): Hono {
     if (res.ok && chosen) {
       orcaPrefs.rememberDispatch(body.agent, { ...(body.model ? { model: body.model } : {}), ...(body.effort ? { effort: body.effort } : {}) });
     }
+    if (res.ok) rememberProfile(orcaPrefs, parsed.data, profile.name, res.host ?? pick.host, res.worktreeId);
     return res.ok ? c.json(res) : c.json({ error: res.message }, res.status);
   });
 
@@ -864,6 +872,7 @@ export function createApp(opts: AppOptions): Hono {
     orca,
     sessions: orcaSessions,
     prefs: orcaPrefs,
+    clauth,
     notifier,
     provider,
     ...(opts.dispatchDir ? { dispatchDir: opts.dispatchDir } : {}),

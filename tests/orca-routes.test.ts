@@ -82,7 +82,7 @@ describe('GET /api/orca/sessions', () => {
     const s = setup([crew]);
     s.prefs.patch({ repo: 'acme-co/acme-api', mode: 'off' });
     s.prefs.patch({ repo: 'acme-co/acme-api', host: 'local' });
-    expect((await s.sessions()).prefs).toEqual({ enabled: true, repos: { 'acme-co/acme-api': 'off' }, hosts: { 'acme-co/acme-api': 'local' } });
+    expect((await s.sessions()).prefs).toEqual({ enabled: true, repos: { 'acme-co/acme-api': 'off' }, hosts: { 'acme-co/acme-api': 'local' }, profiles: {} });
   });
 });
 
@@ -116,8 +116,8 @@ describe('POST /api/orca/choose', () => {
 describe('POST /api/orca/prefs', () => {
   it('updates the switch and a repo override, and validates the body', async () => {
     const s = setup([]);
-    expect(await (await s.post('/orca/prefs', { enabled: false })).json()).toEqual({ enabled: false, repos: {}, hosts: {} });
-    expect(await (await s.post('/orca/prefs', { repo: 'acme-co/acme-api', mode: 'on' })).json()).toEqual({ enabled: false, repos: { 'acme-co/acme-api': 'on' }, hosts: {} });
+    expect(await (await s.post('/orca/prefs', { enabled: false })).json()).toEqual({ enabled: false, repos: {}, hosts: {}, profiles: {} });
+    expect(await (await s.post('/orca/prefs', { repo: 'acme-co/acme-api', mode: 'on' })).json()).toEqual({ enabled: false, repos: { 'acme-co/acme-api': 'on' }, hosts: {}, profiles: {} });
     expect((await s.post('/orca/prefs', { repo: '../x', mode: 'on' })).status).toBe(400);
     expect((await s.post('/orca/prefs', { enabled: 'yes' })).status).toBe(400);
   });
@@ -161,6 +161,6 @@ describe('OrcaPrefsStore file', () => {
     dir = await mkdtemp(join(tmpdir(), 'orca-prefs-'));
     const path = join(dir, 'orca-prefs.json');
     await (await import('node:fs/promises')).writeFile(path, '{"enabled":"yes"}');
-    expect((await OrcaPrefsStore.open(path)).get()).toEqual({ enabled: true, repos: {}, chosen: {}, dispatch: {}, hosts: {} });
+    expect((await OrcaPrefsStore.open(path)).get()).toEqual({ enabled: true, repos: {}, chosen: {}, dispatch: {}, hosts: {}, profiles: {}, launched: {} });
   });
 });

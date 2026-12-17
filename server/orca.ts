@@ -6,7 +6,8 @@ import { repoName } from '../shared/repo-name';
 import { parseBotList, type BotsResponse } from '../shared/orca-bots';
 import { parseInstalledAgents, resolveAgent, unknownAgentMessage, type AgentsResponse } from '../shared/orca-agents';
 import { DEFAULT_SETTINGS, type Settings } from '../shared/settings';
-import { dispatchArgs, launchArgs, parseCreated, type DispatchBody, type DispatchResult } from './orca-dispatch';
+import { writeBriefFile } from './dispatch-brief';
+import { clauthCommand, clauthTerminalArgs, dispatchArgs, launchArgs, parseCreated, withWrapUp, type DispatchBody, type DispatchResult } from './orca-dispatch';
 import { execBinary, OrcaUnavailable, timedOut, type OrcaExec } from './orca-exec';
 import { OrcaFake } from './orca-fake';
 import { agentListFailure, botListFailure, botSendArgs, HandoffIds, handoffFailure, outcomeLost, probeArgs, probeProblem } from './orca-handoff';
@@ -76,6 +77,8 @@ export interface OrcaOptions {
   settings?: Settings;
   /** Fixture mode answers `cli` calls from this in-memory stand-in. */
   fake?: OrcaFake;
+  /** Where profile launches write their prompt file. */
+  dispatchDir?: string;
 }
 
 const BOT_TIMEOUT_MS = 15_000;
@@ -106,6 +109,7 @@ export class Orca {
   private readonly log: (line: string) => void;
   /** Present in fixture mode only. */
   readonly fake: OrcaFake | undefined;
+  private readonly dispatchDir: string | undefined;
   private bin: string | undefined;
   private detecting: Promise<string | undefined> | undefined;
   private checkedAt = -Infinity;
@@ -120,6 +124,7 @@ export class Orca {
     this.now = opts.now ?? Date.now;
     this.handoffs = new HandoffIds(this.now);
     this.fixtures = opts.fixtures ?? false;
+    this.dispatchDir = opts.dispatchDir;
     this.settings = opts.settings ?? DEFAULT_SETTINGS;
     this.log = opts.log ?? ((line) => console.log(line));
     this.fake = this.fixtures ? (opts.fake ?? new OrcaFake()) : undefined;
@@ -188,7 +193,12 @@ export class Orca {
     }
     try {
       const out = await this.cli(args, SPAWN_TIMEOUT_MS, host);
-      return { ok: true, ...parseCreated(out, b.name) };
+      const created = parseCreated(out, b.name);
+      if (b.profile) {
+        if (!created.worktreeId) return { ok: false, message: 'Orca created the worktree but did not say its id, so clauth was not started.' };
+        await this.startClauth(b, b.profile, created.worktreeId, host);
+      }
+      return { ok: true, ...created };
     } catch (e) {
       if (e instanceof OrcaUnavailable) return { ok: false, message: e.message };
       this.logRaw('dispatch failed', e);
@@ -297,7 +307,8 @@ export class Orca {
       return { ok: true, worktree: name, worktreeId };
     }
     try {
-      await this.cli(args, SPAWN_TIMEOUT_MS, host);
+      if (b.profile) await this.startClauth(b, b.profile, worktreeId, host);
+      else await this.cli(args, SPAWN_TIMEOUT_MS, host);
       return { ok: true, worktree: name, worktreeId };
     } catch (e) {
       if (e instanceof OrcaUnavailable) return { ok: false, message: e.message };
@@ -306,6 +317,12 @@ export class Orca {
       const message = cliErrorMessage(e instanceof Error ? e.message : '');
       return { ok: false, message: dispatchFailure(message, b.agent, host) };
     }
+  }
+
+  /** Opens an Orca terminal in the worktree running `clauth start <profile>` with the prompt from a file. */
+  private async startClauth(b: DispatchBody, profile: string, worktreeId: string, host: string): Promise<void> {
+    const file = await writeBriefFile(withWrapUp(b.prompt), this.dispatchDir);
+    await this.cli(clauthTerminalArgs(worktreeId, profile, clauthCommand(profile, file, b.model || undefined)), SPAWN_TIMEOUT_MS, host);
   }
 
   private async resolve(): Promise<string | undefined> {

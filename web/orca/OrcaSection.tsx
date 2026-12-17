@@ -10,7 +10,7 @@ import {
 import { AlertIcon, BubbleIcon, Btn, InfoIcon, SlashIcon, ToastIcon } from '../ui';
 import type { HostStatus } from '../../shared/orca-hosts';
 import { isRemote, offlineWord } from './hosts';
-import { outputAgo, StateGlyph } from './orca-ui';
+import { outputAgo, StateGlyph, TERMINAL_SEND_TITLE } from './orca-ui';
 import { repoLabel } from '../repo-label';
 
 export interface SendOutcome extends SendResult {
@@ -282,8 +282,8 @@ export function OrcaSection(p: OrcaSectionProps) {
                 <span className="spinner" aria-hidden="true" />
                 Sending...
               </Btn>
-            ) : offline ? (
-              <Btn keyHint="s" disabled title={`Orca host ${one.host} is offline`}>
+            ) : offline || one.state === 'terminal' ? (
+              <Btn keyHint="s" disabled title={offline ? `Orca host ${one.host} is offline` : TERMINAL_SEND_TITLE}>
                 Send message...
               </Btn>
             ) : (

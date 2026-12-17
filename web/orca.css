@@ -25,7 +25,7 @@
 
 .orca-chip-name {
   min-width: 0;
-  max-width: 96px;
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -34,6 +34,12 @@
 }
 
 /* The state colour stays on the glyph only (docs/design/calm-colour-spec.md). */
+.orca-chip-profile {
+  flex: none;
+  white-space: nowrap;
+  font: 400 12px/18px var(--fontStack-system);
+}
+
 .orca-chip-word {
   flex: none;
   font: 600 12px/18px var(--fontStack-system);
@@ -78,6 +84,11 @@
 /* Below 1399px the name goes and the glyph and state word stay. */
 @media (max-width: 1399px) {
   .orca-chip-name {
+    display: none;
+  }
+
+  /* With the name gone, the profile reads `work · working`, not `as work`. */
+  .orca-chip-name + .orca-chip-profile .orca-chip-as {
     display: none;
   }
 

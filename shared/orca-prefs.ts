@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { effortLevel, modelId, type Effort } from './agent-models';
+import { profileName } from './clauth';
 import { hostName, LOCAL_HOST } from './orca-hosts';
 
 const MAX_CHOSEN = 500;
@@ -46,6 +47,10 @@ export const OrcaPrefsSchema = z.object({
   defaultHost: hostName.optional(),
   /** Per-repo Orca host for new worktrees. */
   hosts: z.record(prefRepo, hostName).default({}),
+  /** Per-repo clauth profile last dispatched with. Absent means the host's default account. */
+  profiles: z.record(prefRepo, profileName).default({}),
+  /** The clauth profile each Nod dispatch launched under, by `<host>|<worktreeId>`. */
+  launched: z.record(z.string().min(1).max(600), profileName).default({}),
 });
 
 export type OrcaPrefs = z.infer<typeof OrcaPrefsSchema>;
@@ -60,6 +65,7 @@ export function parseOrcaPrefs(raw: unknown): OrcaPrefs {
     Object.keys(parsed.data.chosen).length > MAX_CHOSEN ||
     Object.keys(parsed.data.repos).length > MAX_REPOS ||
     Object.keys(parsed.data.hosts).length > MAX_REPOS ||
+    Object.keys(parsed.data.profiles).length > MAX_REPOS ||
     Object.keys(parsed.data.dispatch).length > MAX_AGENTS
   ) {
     return DEFAULT_ORCA_PREFS;
@@ -86,6 +92,7 @@ export const prefsPatchBody = z.union([
   z.object({ repo: prefRepo, mode: z.enum(['default', 'on', 'off']) }),
   z.object({ defaultHost: hostName.nullable() }),
   z.object({ repo: prefRepo, host: hostName.nullable() }),
+  z.object({ repo: prefRepo, profile: profileName.nullable() }),
 ]);
 export type PrefsPatch = z.infer<typeof prefsPatchBody>;
 
@@ -99,6 +106,12 @@ export function applyPrefsPatch(prefs: OrcaPrefs, patch: PrefsPatch): OrcaPrefs 
   if ('defaultHost' in patch) {
     const { defaultHost: _drop, ...rest } = prefs;
     return patch.defaultHost === null ? rest : { ...rest, defaultHost: patch.defaultHost };
+  }
+  if ('profile' in patch) {
+    const profiles = { ...prefs.profiles };
+    if (patch.profile === null) delete profiles[patch.repo];
+    else profiles[patch.repo] = patch.profile;
+    return { ...prefs, profiles };
   }
   if ('host' in patch) {
     const hosts = { ...prefs.hosts };
@@ -124,6 +137,19 @@ export function withDispatchChoice(prefs: OrcaPrefs, agent: string, choice: Disp
     ...(choice.model && choice.effort ? { effort: choice.effort } : {}),
   };
   return { ...prefs, lastAgent: agent, dispatch: { ...prefs.dispatch, [agent]: entry } };
+}
+
+const MAX_LAUNCHED = 500;
+
+/** The key a launched profile is stored under. */
+export const launchKey = (host: string, worktreeId: string): string => `${host}|${worktreeId}`;
+
+/** Records the profile a dispatch launched under, dropping the oldest entries past the cap. */
+export function withLaunched(prefs: OrcaPrefs, host: string, worktreeId: string, profile: string): OrcaPrefs {
+  const key = launchKey(host, worktreeId);
+  const entries = Object.entries(prefs.launched).filter(([k]) => k !== key);
+  entries.push([key, profile]);
+  return { ...prefs, launched: Object.fromEntries(entries.slice(-MAX_LAUNCHED)) };
 }
 
 export function withChosen(prefs: OrcaPrefs, prId: string, choice: ChosenSession | null): OrcaPrefs {
