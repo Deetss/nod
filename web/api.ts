@@ -29,6 +29,7 @@ import type { BotHandoff, BotsResponse } from '../shared/orca-bots';
 import type { AgentsResponse, PromptHandoff } from '../shared/orca-agents';
 import type { PrefsPatch } from '../shared/orca-prefs';
 import type { HostPrefs, HostStatus } from '../shared/orca-hosts';
+import type { ClauthProfilesResponse } from '../shared/clauth';
 import type { NoticeResult, OrcaPrefsView, OrcaSessionsResponse, SendResult, SessionRef } from '../shared/orca-sessions';
 import type {
   ActionResult,
@@ -290,6 +291,9 @@ export const api = {
     post<{ ok: boolean }>('/api/orca/choose', s ? { prId, sessionId: s.id, host: s.host } : { prId, sessionId: null }),
   orcaPrefs: (patch: PrefsPatch) => post<OrcaPrefsView>('/api/orca/prefs', patch),
   orcaHosts: () => get<HostStatus[]>('/api/orca/hosts'),
+  /** clauth profiles on a host, with the repo's saved pick. */
+  orcaProfiles: (host: string, repo: string) =>
+    get<ClauthProfilesResponse>(`/api/orca/profiles?host=${encodeURIComponent(host)}&repo=${encodeURIComponent(repo.toLowerCase())}`),
   orcaHostPrefs: () => get<HostPrefs>('/api/orca/host-prefs'),
   orcaOpen: (s: SessionRef) => post<{ ok: boolean }>('/api/orca/open', { sessionId: s.id, host: s.host }),
   /** Waits up to 6 s for an automatic notification to finish. */

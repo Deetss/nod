@@ -1,6 +1,6 @@
 import { STATE_WORD, type SessionView } from '../../shared/orca-sessions';
 import { Btn } from '../ui';
-import { outputAgo, StateGlyph } from './orca-ui';
+import { outputAgo, sessionLabel, StateGlyph, TERMINAL_SEND_TITLE } from './orca-ui';
 
 /** What the strip shows for one issue (docs/design/issue-orca-spec.md §4). */
 export type StripView =
@@ -66,15 +66,19 @@ export function IssueOrcaStrip({ view, number, wide, now = Date.now(), onOpen, o
       <span className="iorca-cap">ORCA</span>
       <span className={`iorca-glyph orca-state-${s.state}`}><StateGlyph state={s.state} size={12} /></span>
       <span className="iorca-mid">
-        <span className="iorca-name mono" title={`${s.name}\n${s.branch}`}>{s.name}</span>
+        <span className="iorca-name mono" title={`${sessionLabel(s)}\n${s.branch}`}>{sessionLabel(s)}</span>
         {s.host && s.host !== 'local' ? <span className="orca-on-host">{`on ${s.host}`}</span> : null}
         <span className={`iorca-word orca-state-${s.state}`}>{STATE_WORD[s.state]}</span>
         {detail ? <span className="iorca-detail">{`· ${detail}`}</span> : null}
       </span>
       <span className="iorca-buttons">
-        {wide ? (
+        {!wide ? null : s.state === 'terminal' ? (
+          <Btn keyHint="g s" disabled title={TERMINAL_SEND_TITLE}>
+            Send message...
+          </Btn>
+        ) : (
           <Btn keyHint="g s" onClick={onSend}>Send message...</Btn>
-        ) : null}
+        )}
         <Btn keyHint="g o" onClick={onOpen}>Open in Orca</Btn>
       </span>
     </div>

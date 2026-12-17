@@ -1,7 +1,8 @@
 import type { OrcaPrefs } from './orca-prefs';
 
 /** What Nod shows for an Orca agent session. `unknown` covers any value it does not recognise. */
-export type SessionState = 'working' | 'waiting' | 'done' | 'unknown';
+/** `terminal`: a clauth launch Orca does not list as an agent, so Nod knows only that it started. */
+export type SessionState = 'working' | 'waiting' | 'done' | 'unknown' | 'terminal';
 
 /** `working`, `waiting` and `done` are the values Orca reports today; anything else reads as unknown. */
 export function mapSessionState(raw: unknown): SessionState {
@@ -13,6 +14,7 @@ export const STATE_WORD: Record<SessionState, string> = {
   waiting: 'waiting',
   done: 'done',
   unknown: 'unknown',
+  terminal: 'in terminal',
 };
 
 /** A PR or issue link on a worktree. `repo` is a lower-case GitHub repo name when the link says which. */
@@ -39,6 +41,8 @@ export interface SessionCandidate {
   branch: string;
   linkedPrs: LinkedItem[];
   linkedIssues: LinkedItem[];
+  /** The clauth profile Nod launched the session under. */
+  profile?: string;
   /** The agent row has a live pty. A session without one is never offered. */
   live: boolean;
   /** Last terminal output, ms. */
@@ -84,6 +88,8 @@ export interface SessionView {
   state: SessionState;
   branch: string;
   via: MatchVia;
+  /** The clauth profile Nod launched the session under. */
+  profile?: string;
   /** Short reason for the picker, e.g. `linked PR #1355`. */
   reason: string;
   lastOutputAt?: number;
@@ -102,7 +108,7 @@ export interface PrSessions {
 }
 
 /** The prefs the web reads. The host fields are absent from servers older than hosts. */
-export type OrcaPrefsView = Pick<OrcaPrefs, 'enabled' | 'repos'> & Partial<Pick<OrcaPrefs, 'defaultHost' | 'hosts'>>;
+export type OrcaPrefsView = Pick<OrcaPrefs, 'enabled' | 'repos'> & Partial<Pick<OrcaPrefs, 'defaultHost' | 'hosts' | 'profiles'>>;
 
 /** `GET /api/orca/sessions`. `available` is false when Orca or its CLI is missing or unreachable. */
 export interface OrcaSessionsResponse {

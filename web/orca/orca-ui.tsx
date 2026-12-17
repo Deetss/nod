@@ -68,6 +68,12 @@ export type ChipInput =
  * The row chip: glyph, mono session name, state word. The word never truncates; the name
  * ellipsizes at 96px and hides below 1399px (CSS). It is not clickable, the row click selects the PR.
  */
+/** The session's name, with the clauth profile Nod launched it under: `retry-webhooks as work`. */
+export const sessionLabel = (s: { name: string; profile?: string }): string => (s.profile ? `${s.name} as ${s.profile}` : s.name);
+
+/** Why Send is off for a clauth launch Orca does not list as an agent. */
+export const TERMINAL_SEND_TITLE = 'Started in a terminal; Nod cannot send to it.';
+
 export function OrcaChip({ input }: { input: ChipInput }) {
   if (input.kind === 'many') {
     const label = `${input.count} sessions`;
@@ -78,7 +84,8 @@ export function OrcaChip({ input }: { input: ChipInput }) {
       </span>
     );
   }
-  const { name, state, host } = input.session;
+  const { state, host } = input.session;
+  const name = sessionLabel(input.session);
   if (input.offline !== undefined && host) {
     const text = `Orca session ${name} on ${host}, ${input.offline}`;
     return (

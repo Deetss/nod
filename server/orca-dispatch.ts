@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { effortLevel, modelId } from '../shared/agent-models';
+import { profileName } from '../shared/clauth';
 import { agentId } from '../shared/orca-agents';
 import { hostName } from '../shared/orca-hosts';
 import { DEFAULT_SETTINGS } from '../shared/settings';
@@ -30,6 +31,11 @@ export const dispatchBodyFor = (agents?: readonly string[]) => z.object({
   effort: effortLevel.optional(),
   /** PR mode: create a new worktree even when one already exists for the PR. */
   newWorktree: z.boolean().optional(),
+  /**
+   * The clauth profile to launch under, in an Orca terminal. `null` launches as before and clears the
+   * repo's saved pick. Absent (a phone dispatch) means the repo's saved pick, when it is still usable.
+   */
+  profile: profileName.nullable().optional(),
 })
   .refine((b) => !b.pr || b.baseBranch !== undefined, { message: 'PR mode needs the head branch', path: ['baseBranch'] })
   .refine((b) => !b.effort || !!b.model, { message: 'Effort needs a model', path: ['effort'] });
@@ -74,6 +80,30 @@ function modelArgs(b: DispatchBody): string[] {
   return ['--model', b.model, ...(b.effort ? ['--effort', b.effort] : [])];
 }
 
+/** The agent, prompt and model for `worktree create`. A profile dispatch starts no agent there: its terminal does. */
+function agentArgs(b: DispatchBody): string[] {
+  return b.profile ? [] : ['--agent', b.agent, '--prompt', withWrapUp(b.prompt), ...modelArgs(b)];
+}
+
+const SAFE_PATH = /^[A-Za-z0-9._/-]+$/;
+
+/**
+ * The shell line an Orca terminal runs to start claude under a clauth profile. The prompt is read
+ * from a file so issue text never becomes shell syntax; the profile and model are validated names.
+ */
+export function clauthCommand(profile: string, promptFile: string, model?: string): string {
+  if (!profileName.safeParse(profile).success) throw new Error('Bad profile name');
+  if (!SAFE_PATH.test(promptFile)) throw new Error('Bad prompt path');
+  if (model && !/^[A-Za-z0-9._:/[\]-]+$/.test(model)) throw new Error('Bad model id');
+  const modelPart = model ? ` --model '${model}'` : '';
+  return `clauth start ${profile}${modelPart} "$(cat '${promptFile}')"`;
+}
+
+/** `orca-ide terminal create` arguments for a profile launch in a worktree. */
+export function clauthTerminalArgs(worktreeId: string, profile: string, command: string): string[] {
+  return ['terminal', 'create', '--worktree', `id:${worktreeId}`, '--title', `clauth ${profile}`, '--command', command, '--json'];
+}
+
 /** `orca-ide worktree create` arguments. Every value is its own array entry. The prompt gets the wrap-up. */
 export function dispatchArgs(repoId: string, b: DispatchBody): string[] {
   // PR mode starts on the PR head; `--issue` is never passed with `--pr`. The
@@ -91,11 +121,7 @@ export function dispatchArgs(repoId: string, b: DispatchBody): string[] {
       String(b.number),
       '--base-branch',
       `origin/${b.baseBranch ?? ''}`,
-      '--agent',
-      b.agent,
-      '--prompt',
-      withWrapUp(b.prompt),
-      ...modelArgs(b),
+      ...agentArgs(b),
       '--no-parent',
       '--json',
     ];
@@ -109,11 +135,7 @@ export function dispatchArgs(repoId: string, b: DispatchBody): string[] {
     b.name,
     '--issue',
     String(b.number),
-    '--agent',
-    b.agent,
-    '--prompt',
-    withWrapUp(b.prompt),
-    ...modelArgs(b),
+    ...agentArgs(b),
   ];
   if (b.baseBranch) args.push('--base-branch', b.baseBranch);
   args.push('--no-parent', '--json');

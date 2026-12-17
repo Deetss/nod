@@ -1,0 +1,176 @@
+/* clauth Profile row in the Dispatch dialog (A2-redline.md). Reuses the host menu's tokens. */
+
+.profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile-label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.profile-label .field-label {
+  margin: 0;
+}
+
+.profile-select {
+  position: relative;
+}
+
+.profile-button {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 12px/18px var(--fontStack-system);
+  color: var(--fgColor-muted);
+  background: var(--button-default-bgColor-rest);
+  border: 1px solid var(--borderColor-default);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.profile-button[aria-expanded='true'] {
+  border-color: var(--borderColor-accent-emphasis);
+}
+
+.profile-button:disabled {
+  border-style: dashed;
+  cursor: default;
+}
+
+.profile-button svg {
+  flex: none;
+}
+
+.profile-name {
+  font: 600 14px/20px var(--fontStack-system);
+  color: var(--fgColor-default);
+}
+
+.profile-usage {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-usage.is-high {
+  color: var(--fgColor-attention);
+}
+
+.profile-dead {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 400 12px/18px var(--fontStack-system);
+  color: var(--fgColor-muted);
+  border: 1px dashed var(--borderColor-emphasis);
+  border-radius: 6px;
+}
+
+.profile-warn {
+  margin: 4px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 12px/18px var(--fontStack-system);
+  color: var(--fgColor-attention);
+}
+
+.profile-warn svg {
+  flex: none;
+}
+
+.profile-menu.orca-host-menu {
+  width: 100%;
+  padding: 4px 0 0;
+}
+
+.profile-row {
+  height: 36px;
+  margin: 0 4px;
+  padding: 0 8px;
+  display: grid;
+  grid-template-columns: 50px 42px 18px 40px 32px 18px 40px 32px minmax(0, 1fr) 18px;
+  align-items: center;
+  column-gap: 4px;
+  font: 400 12px/18px var(--fontStack-system);
+  color: var(--fgColor-default);
+  border-radius: 6px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-row.is-on {
+  background: var(--bgColor-neutral-muted);
+}
+
+.profile-row.is-focus:not(.is-on) {
+  background: var(--bgColor-neutral-muted);
+  box-shadow: inset 2px 0 0 var(--fgColor-accent);
+}
+
+.profile-row.is-out {
+  color: var(--fgColor-muted);
+  cursor: default;
+}
+
+.profile-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 14px/20px var(--fontStack-system);
+}
+
+.profile-row.is-out .profile-row-name {
+  font-weight: 400;
+}
+
+.profile-row-plan,
+.profile-row-win,
+.profile-row-tag {
+  color: var(--fgColor-muted);
+}
+
+.profile-row-note {
+  grid-column: 3 / -1;
+  color: var(--fgColor-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile-row-tag {
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.profile-row-check {
+  display: flex;
+  color: var(--fgColor-accent);
+}
+
+.profile-bar.progress {
+  width: 40px;
+}
+
+.profile-bar > .is-high {
+  background: var(--bgColor-attention-emphasis);
+}
+
+.profile-bar > .is-stale {
+  background: var(--borderColor-emphasis);
+}
+
+.profile-menu .orca-host-foot {
+  padding: 8px 12px 12px;
+  margin: 0;
+}

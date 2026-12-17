@@ -7,6 +7,8 @@ import { DispatchFields, useDispatchFields } from '../orca/DispatchFields';
 import { BotSelect, DispatchModeSwitch, loadDispatchMode, saveDispatchMode, type DispatchMode } from '../orca/DispatchMode';
 import { useHostAgents, useOrcaBotChoices } from '../orca/useDispatchTargets';
 import { HostFallback, NewWorktreeRow, useWorktreeHost } from '../orca/HostPicker';
+import { hostLabel } from '../orca/hosts';
+import { ProfileField, useClauthProfiles } from '../orca/ProfilePicker';
 import { useHostChoice } from '../orca/OrcaContext';
 import { ReuseChoice, useIdleWorktree } from '../orca/ReuseChoice';
 import { bot, orcaBot } from '../org-settings';
@@ -354,6 +356,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
   const reusing = idle !== undefined && reuse;
   const wh = useWorktreeHost(useHostChoice(repo));
   const agents = useHostAgents(reusing ? idle.host : wh.host, p.agents);
+  const runHost = reusing ? idle.host : wh.host;
   const f = useDispatchFields(agents.ids, p.pr?.name ?? worktreeName(number, title), agents.preferred);
   const canHand = p.onHandoff !== undefined;
   const bots = useOrcaBotChoices(canHand);
@@ -364,6 +367,8 @@ export function DispatchDialog(p: DispatchDialogProps) {
   const [botKey, setBotKey] = useState<string>();
   const bot = pickable.find((o) => o.key === botKey) ?? preferredBot(pickable, orcaBot());
   const handTo = mode === 'bot' && bot?.target.kind === 'orca' ? bot.target : undefined;
+  // The bot owns its account, so the picker shows for New worker only.
+  const clauth = useClauthProfiles(runHost, repo, !handTo);
   const [baseBranch, setBaseBranch] = useState('');
   const template = (m: DispatchMode): string => {
     if (p.pr) return m === 'bot' ? (p.pr.botPrompt ?? p.pr.prompt) : p.pr.prompt;
@@ -386,7 +391,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
   const promptOk = prompt.trim() !== '' && prompt.length <= 4000;
   const ready = handTo
     ? promptOk && !p.busy
-    : (reusing ? f.m.choice.valid : f.valid) && agents.ids.length > 0 && baseOk && promptOk && !p.busy;
+    : (reusing ? f.m.choice.valid : f.valid) && agents.ids.length > 0 && baseOk && promptOk && !p.busy && !clauth.allOut;
   const go = () => {
     if (!ready) return;
     if (handTo) {
@@ -396,8 +401,9 @@ export function DispatchDialog(p: DispatchDialogProps) {
     }
     const host = wh.multi && !reusing ? { host: wh.host } : {};
     const fresh = idle && !reuse ? { newWorktree: true } : {};
-    if (p.pr) p.onConfirm({ ...f.request(), ...host, ...fresh, baseBranch: p.pr.headRef, prompt, pr: true });
-    else p.onConfirm({ ...f.request(), ...host, ...(base ? { baseBranch: base } : {}), prompt });
+    const profile = clauth.request();
+    if (p.pr) p.onConfirm({ ...f.request(), ...host, ...fresh, ...profile, baseBranch: p.pr.headRef, prompt, pr: true });
+    else p.onConfirm({ ...f.request(), ...host, ...profile, ...(base ? { baseBranch: base } : {}), prompt });
   };
 
   const onKeyDown: KeyboardEventHandler = (e) => {
@@ -414,6 +420,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
       busy={p.busy}
       className="dispatch-dialog"
       initialFocusRef={confirm}
+      {...(clauth.allOut && !handTo ? { footerNote: 'Sign in a profile to dispatch.' } : {})}
       onKeyDown={onKeyDown}
       footer={[
         <Btn key="cancel" onClick={p.onCancel}>
@@ -429,7 +436,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
         >
           {p.busy ? <span className="spinner" aria-hidden="true" /> : null}
           {handTo && bot ? (p.busy ? `Handing to ${bot.label}...` : `Hand to ${bot.label}`) : p.busy ? 'Dispatching...' : 'Dispatch'}
-          <KeyCap>Enter</KeyCap>
+          {clauth.allOut && !handTo ? null : <KeyCap>Enter</KeyCap>}
         </button>,
       ]}
     >
@@ -460,6 +467,7 @@ export function DispatchDialog(p: DispatchDialogProps) {
           <HostFallback fallback={wh.fallback} />
         </>
       ) : null}
+      {handTo ? null : <ProfileField c={clauth} hostLabel={hostLabel(runHost, wh.hosts)} disabled={p.busy} />}
       {handTo ? null : <DispatchFields f={f} agents={agents.ids} labels={agents.labels} hideName={reusing} note={agents.note} />}
       {handTo ? null : p.pr ? (
         <>

@@ -15,16 +15,16 @@ type Row = [OrcaEventKind, Record<SessionState, boolean>];
 
 // docs/design/orca-sessions-spec.md section 12.3
 const TABLE: Row[] = [
-  ['approve', { working: true, waiting: true, done: false, unknown: false }],
-  ['comment', { working: true, waiting: true, done: false, unknown: false }],
-  ['ready', { working: true, waiting: true, done: false, unknown: false }],
-  ['auto-merge-on', { working: true, waiting: true, done: false, unknown: false }],
-  ['auto-merge-off', { working: true, waiting: true, done: false, unknown: false }],
-  ['request-changes', { working: true, waiting: true, done: true, unknown: false }],
-  ['merge', { working: true, waiting: true, done: true, unknown: false }],
-  ['admin-merge', { working: true, waiting: true, done: true, unknown: false }],
-  ['issue-close', { working: true, waiting: true, done: true, unknown: false }],
-  ['issue-reopen', { working: true, waiting: true, done: false, unknown: false }],
+  ['approve', { working: true, waiting: true, done: false, unknown: false, terminal: false }],
+  ['comment', { working: true, waiting: true, done: false, unknown: false, terminal: false }],
+  ['ready', { working: true, waiting: true, done: false, unknown: false, terminal: false }],
+  ['auto-merge-on', { working: true, waiting: true, done: false, unknown: false, terminal: false }],
+  ['auto-merge-off', { working: true, waiting: true, done: false, unknown: false, terminal: false }],
+  ['request-changes', { working: true, waiting: true, done: true, unknown: false, terminal: false }],
+  ['merge', { working: true, waiting: true, done: true, unknown: false, terminal: false }],
+  ['admin-merge', { working: true, waiting: true, done: true, unknown: false, terminal: false }],
+  ['issue-close', { working: true, waiting: true, done: true, unknown: false, terminal: false }],
+  ['issue-reopen', { working: true, waiting: true, done: false, unknown: false, terminal: false }],
 ];
 
 describe('stateReceives', () => {
@@ -55,7 +55,7 @@ describe('autoMessagesOn', () => {
 
 describe('prefs', () => {
   it('defaults to on, no overrides, nothing chosen', () => {
-    expect(DEFAULT_ORCA_PREFS).toEqual({ enabled: true, repos: {}, chosen: {}, dispatch: {}, hosts: {} });
+    expect(DEFAULT_ORCA_PREFS).toEqual({ enabled: true, repos: {}, chosen: {}, dispatch: {}, hosts: {}, profiles: {}, launched: {} });
     expect(orcaEnabledFor(DEFAULT_ORCA_PREFS, 'x')).toBe(true);
   });
 

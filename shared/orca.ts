@@ -27,6 +27,8 @@ export interface OrcaDispatchRequest {
   host?: string;
   /** PR mode: start a new worktree even when the PR already has one. */
   newWorktree?: boolean;
+  /** clauth profile to launch under; `null` for the host's own account. Absent: the repo's saved pick. */
+  profile?: string | null;
 }
 
 export interface OrcaDispatchResult {

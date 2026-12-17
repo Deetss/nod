@@ -34,6 +34,14 @@ With only `local` in the host list, nothing below shows and every surface looks 
 - When a host stops answering, its sessions keep their last state in this window, drawn with a dashed ring and border as `<host> · offline <ago>`. The card's Send message is disabled with the title `Orca host <host> is offline`. They clear once the host answers again. A reload forgets them.
 - `GET /api/orca/sessions` and `POST /api/orca/prefs` return `defaultHost` and the per-repo `hosts` beside the message prefs, so the dialogs know the repo's host.
 
+### clauth profiles
+
+- When clauth is installed on the hub, the issue and PR Dispatch dialogs show a Profile select for New worker, under the host row. Orca bot mode hides it, because the bot owns its account. `GET /api/orca/profiles?host=&repo=` reads `clauth status --json` (cached 30 s) and returns names, plan, sign-in state and 5h and 7d usage, never emails or tokens, plus the repo's saved pick.
+- Only the hub's own machine is read. A remote host, or a hub without clauth, answers `available: false` and Dispatch works as before.
+- A dispatch under a profile creates the worktree without `--agent`, then opens an Orca terminal in it running `clauth start <profile> "$(cat <prompt file>)"`. The prompt goes through a file in the dispatch folder, never into the shell line. A request with `profile: null` launches as before.
+- The pick is saved per repo in `orca-prefs.json` (`profiles`), and dispatching with `profile: null` clears it. A phone dispatch sends no profile and gets the saved pick while it is signed in. `launched` records the profile per `<host>|<worktreeId>` so chips read `<name> as <profile> · <state>`.
+- Orca lists the clauth terminal as an agent through its Claude status hooks (checked 2026-12-17), so states show as usual. A profile launch with no agent row shows as `in terminal` with Send disabled.
+
 ## Sessions
 
 - The server reads `orca-ide worktree ps --json` and `terminal list --json` on every host at most once every 20 seconds, and merges the results. Every row shares them, and a stale value is served while one refresh runs.

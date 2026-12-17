@@ -60,10 +60,10 @@ describe('OrcaChip', () => {
 });
 
 describe('chip and card CSS rules', () => {
-  it('keeps the name at 96px and hides it below 1399px', async () => {
+  it('keeps the name at 160px and hides it below 1399px', async () => {
     const { readFile } = await import('node:fs/promises');
     const css = await readFile(`${process.cwd()}/web/orca.css`, 'utf8');
-    expect(css).toMatch(/\.orca-chip-name\s*{[^}]*max-width:\s*96px/);
+    expect(css).toMatch(/\.orca-chip-name\s*{[^}]*max-width:\s*160px/);
     expect(css).toMatch(/@media \(max-width: 1399px\)\s*{\s*\.orca-chip-name\s*{\s*display:\s*none/);
   });
 });
