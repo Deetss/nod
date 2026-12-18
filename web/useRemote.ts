@@ -33,8 +33,9 @@ interface Held<T> {
 
 export interface RemoteOptions {
   /**
-   * Waits this long after `key` changes before the request starts. A newer key in that time
-   * cancels it, so holding j/k sends one request per stop, not one per row. Reloads never wait.
+   * When `key` changes again within this time of its last change, the request waits this long,
+   * and a newer key in that time cancels it. Holding j/k then sends one request per stop, not
+   * one per row. A single move and a reload never wait.
    */
   delayMs?: number;
 }
@@ -52,6 +53,7 @@ export function useRemote<T>(key: string | null, load: () => Promise<T>, opts: R
   const loadRef = useRef(load);
   loadRef.current = load;
   const lastKey = useRef(key);
+  const lastMoveAt = useRef(-Infinity);
   const delayMs = opts.delayMs ?? 0;
 
   // Until the effect runs for a new key, the cached value for that key is what shows.
@@ -82,7 +84,11 @@ export function useRemote<T>(key: string | null, load: () => Promise<T>, opts: R
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
-    const timer = moved && delayMs > 0 ? setTimeout(() => void run(), delayMs) : undefined;
+    // A lone move fetches at once. Only a move within `delayMs` of the last one waits.
+    const now = Date.now();
+    const burst = moved && now - lastMoveAt.current < delayMs;
+    if (moved) lastMoveAt.current = now;
+    const timer = burst ? setTimeout(() => void run(), delayMs) : undefined;
     if (!timer) void run();
     return () => {
       cancelled = true;

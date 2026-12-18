@@ -91,7 +91,7 @@ describe('useRemote cache', () => {
 describe('useRemote travel delay', () => {
   const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
-  it('sends one request after rapid key changes, for the key it stops on', async () => {
+  it('fetches a lone move at once, then one request for the key a burst stops on', async () => {
     const calls: string[] = [];
     const probe = (key: string) => ({ key, delayMs: 80, load: async () => (calls.push(key), key) });
     const a = mount(probe('travel-0'));
@@ -101,9 +101,9 @@ describe('useRemote travel delay', () => {
       await a.set(probe(`travel-${i}`));
       await wait(20);
     }
-    expect(calls).toEqual(['travel-0']);
+    expect(calls).toEqual(['travel-0', 'travel-1']);
     await wait(100);
-    expect(calls).toEqual(['travel-0', 'travel-5']);
+    expect(calls).toEqual(['travel-0', 'travel-1', 'travel-5']);
     expect(a.seen.at(-1)?.data).toBe('travel-5');
   });
 });
