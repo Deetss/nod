@@ -3,7 +3,10 @@ import { deriveSections } from '../shared/sections';
 import type { InboxData, Section } from '../shared/types';
 import { api } from './api';
 import { useFollowView, type FollowView } from './follow';
+import { useRevisit } from './hooks';
 import { onLiveEvent } from './live-events';
+
+const nudge = () => void api.nudgeSync().catch(() => undefined);
 
 export interface SyncNotice {
   syncing: boolean;
@@ -94,17 +97,7 @@ export function useInbox(): Inbox {
   }, [fetchList]);
 
   // Coming back to the window asks for a poll; the change notice below then refetches the list.
-  useEffect(() => {
-    const back = () => {
-      if (document.visibilityState === 'visible') api.nudgeSync().catch(() => undefined);
-    };
-    window.addEventListener('focus', back);
-    document.addEventListener('visibilitychange', back);
-    return () => {
-      window.removeEventListener('focus', back);
-      document.removeEventListener('visibilitychange', back);
-    };
-  }, []);
+  useRevisit(nudge);
 
   const rev = useRef<number | undefined>(undefined);
   rev.current = raw?.rev;

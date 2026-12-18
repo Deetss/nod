@@ -4,6 +4,35 @@ import type { Theme } from './Topbar';
 
 export type Layout = 'three' | 'two' | 'one';
 
+/** The least time between two window-return reads of one source. */
+export const REVISIT_GAP_MS = 30_000;
+
+/**
+ * Calls `fn` when the window comes back into view, at most once per `gapMs`, counted from mount.
+ * One return fires both `focus` and `visibilitychange`, so both share the gap.
+ */
+export function useRevisit(fn: () => void, enabled = true, gapMs = REVISIT_GAP_MS): void {
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  useEffect(() => {
+    if (!enabled) return;
+    let last = Date.now();
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - last < gapMs) return;
+      last = now;
+      fnRef.current();
+    };
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [enabled, gapMs]);
+}
+
 function layoutNow(threeAt: number): Layout {
   if (window.matchMedia(`(min-width: ${threeAt}px)`).matches) return 'three';
   return window.matchMedia('(min-width: 700px)').matches ? 'two' : 'one';
