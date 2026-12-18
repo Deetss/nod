@@ -855,15 +855,26 @@ export class GithubProvider implements Provider {
   private warm(): void {
     if (this.warming) return;
     this.warmedOnce = true;
+    const canSpend = () => {
+      if (this.now() < this.backoffUntil) return false;
+      const rate = this.budget();
+      return !rate || rate.remaining >= rate.limit * WARM_MIN_BUDGET;
+    };
     this.warming = (async () => {
       for (const pr of Object.values(this.state.prs)) {
-        if (this.now() < this.backoffUntil) return;
-        const rate = this.budget();
-        if (rate && rate.remaining < rate.limit * WARM_MIN_BUDGET) return;
+        if (!canSpend()) return;
         try {
           await this.diff({ repo: pr.repo, number: pr.number }, 'all');
         } catch (e) {
           this.log(`[warm] ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : 'failed'}`);
+        }
+      }
+      for (const ref of this.issueSvc.warmRefs(this.state.viewer)) {
+        if (!canSpend()) return;
+        try {
+          await this.issueSvc.detail(ref, () => undefined);
+        } catch (e) {
+          this.log(`[warm] issue ${ref.repo}#${ref.number}: ${e instanceof Error ? e.message : 'failed'}`);
         }
       }
     })().finally(() => {

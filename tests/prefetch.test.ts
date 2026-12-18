@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GithubClient } from '../server/github-client';
 import { GithubProvider } from '../server/github-provider';
 import { IssueCache } from '../server/issue-cache';
+import type { IssueService as IssueSvc } from '../server/issue-service';
 import { ISSUE_INBOX_QUERY, MENTION_QUERY } from '../server/issue-queries';
 import { PrCache } from '../server/pr-cache';
 import { INBOX_QUERY, TEAMS_QUERY } from '../server/queries';
@@ -71,6 +72,35 @@ describe('inbox prefetch', () => {
     await provider.poll('full');
     await provider.whenWarm();
     expect(diff).toHaveBeenCalledTimes(1);
+  });
+
+  it('then reads detail for the assigned and untriaged open issues', async () => {
+    const { provider } = setup();
+    const svc = (provider as unknown as { issueSvc: IssueSvc }).issueSvc;
+    const issue = (id: string, over: object) => ({
+      id,
+      repo: 'acme-web',
+      number: Number(id),
+      state: 'open',
+      labels: [],
+      assignees: [],
+      updatedAt: '2026-11-08T10:00:00Z',
+      ...over,
+    });
+    const listed = {
+      '1': issue('1', { assignees: ['me'], labels: [{ name: 'bug' }] }),
+      '2': issue('2', {}),
+      '3': issue('3', { assignees: ['someone'], labels: [{ name: 'bug' }] }),
+      '4': issue('4', { state: 'closed', assignees: ['me'] }),
+    };
+    vi.spyOn(svc, 'warmRefs').mockImplementation(function (this: IssueSvc, viewer: string) {
+      const real = Object.getPrototypeOf(svc).warmRefs as IssueSvc['warmRefs'];
+      return real.call({ state: { issues: listed } } as unknown as IssueSvc, viewer);
+    });
+    const detail = vi.spyOn(svc, 'detail').mockResolvedValue({} as never);
+    await provider.poll('full');
+    await provider.whenWarm();
+    expect(detail.mock.calls.map((c) => c[0].number).sort()).toEqual([1, 2]);
   });
 
   it('skips warming when the budget is low', async () => {
