@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { ChevronDownIcon, ChevronUpIcon } from '@primer/octicons-react';
 import type { IssueDetail, IssueSummary } from '../../shared/issue-types';
 import { retryCommand, splitCommand, splitHeld, type RetryState, type SplitState } from '../../shared/bot';
 import { bot } from '../org-settings';
-import { CopyLinkButton } from '../copy-link';
+import { useCopyUrl } from '../copy-link';
+import { openExternal } from '../links';
+import { MenuButton, MenuItem } from '../MenuButton';
 import { useDensityValue } from '../density';
 import { Html } from '../Markdown';
 import { Btn, KeyCap, formatAge } from '../ui';
@@ -17,9 +18,6 @@ import { repoLabel } from '../repo-label';
 import { MentionTextarea } from '../mentions/MentionTextarea';
 import { screenPeople } from '../mentions/mention-logic';
 
-function ArrowIcon({ up }: { up?: boolean }) {
-  return up ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />;
-}
 
 function threadOf(d: IssueDetail): ThreadItem[] {
   const items: ThreadItem[] = [
@@ -180,6 +178,7 @@ export function IssueDetailPane(p: IssueDetailPaneProps) {
   const images = useImagePaste({ repo: d?.summary.repo, update: setDraft, onError: p.onUploadError });
   const [sending, setSending] = useState(false);
   const [more, setMore] = useState(false);
+  const copyUrl = useCopyUrl();
   const thread = useMemo(() => (d ? threadOf(d) : []), [d]);
   const unseenCount = d ? Math.max(0, d.comments.length - p.unseenFrom) : 0;
   // People on the issue for @mention suggestions: author, assignees, then commenters and participants.
@@ -228,24 +227,8 @@ export function IssueDetailPane(p: IssueDetailPaneProps) {
 
   return (
     <section className="pane idetail" aria-label="Issue detail">
+      {comfy ? null : (
       <div className="pane-h idetail-h">
-        {comfy ? (
-          <>
-            <span />
-            <span className="idetail-tools">
-              <Btn disabled={!d || p.disabled} onClick={p.onEditTitle}>
-                Edit title
-              </Btn>
-              <CopyLinkButton url={d?.summary.url} variant="header" />
-              <button type="button" className="btn icon-btn" aria-label="Previous comment" onClick={p.onPrevComment}>
-                <ArrowIcon up />
-              </button>
-              <button type="button" className="btn icon-btn" aria-label="Next comment" onClick={p.onNextComment}>
-                <ArrowIcon />
-              </button>
-            </span>
-          </>
-        ) : (
           <>
             <span>
               {p.showBack ? (
@@ -265,8 +248,8 @@ export function IssueDetailPane(p: IssueDetailPaneProps) {
               </span>
             </span>
           </>
-        )}
       </div>
+      )}
       {p.orcaStrip}
       <div className="scroll idetail-scroll" ref={p.threadRef}>
         {!d && !p.error && !p.selectedLabel ? (
@@ -286,14 +269,54 @@ export function IssueDetailPane(p: IssueDetailPaneProps) {
         ) : (
           <div className={`idetail-body${comfy ? ' idetail-c' : ''}`}>
             {d.parent ? <ParentStrip parent={d.parent} onOpen={p.onParent} /> : null}
-            <Title
-              title={d.summary.title}
-              editing={p.editingTitle}
-              disabled={p.disabled}
-              onStart={p.onEditTitle}
-              onSave={p.onSaveTitle}
-              onCancel={p.onCancelTitle}
-            />
+            <div className="idetail-title-row">
+              <Title
+                title={d.summary.title}
+                editing={p.editingTitle}
+                disabled={p.disabled}
+                onStart={p.onEditTitle}
+                onSave={p.onSaveTitle}
+                onCancel={p.onCancelTitle}
+              />
+              {comfy ? (
+                <MenuButton label="···" className="ws-more" title="Edit title, close, copy link and more">
+                  {(close) => (
+                    <>
+                      <MenuItem keyHint="e" disabled={p.disabled} onClick={() => (close(), p.onEditTitle())}>
+                        Edit title
+                      </MenuItem>
+                      {closed ? (
+                        <MenuItem keyHint="o" disabled={p.disabled} onClick={() => (close(), p.onReopen())}>
+                          Reopen
+                        </MenuItem>
+                      ) : (
+                        <>
+                          <MenuItem keyHint="x" disabled={p.disabled} onClick={() => (close(), p.onClose('COMPLETED'))}>
+                            Close as completed
+                          </MenuItem>
+                          <MenuItem keyHint="X" disabled={p.disabled} onClick={() => (close(), p.onClose('NOT_PLANNED'))}>
+                            Close as not planned
+                          </MenuItem>
+                        </>
+                      )}
+                      <MenuItem keyHint="n" onClick={() => (close(), p.onNew())}>
+                        New issue
+                      </MenuItem>
+                      <MenuItem keyHint="[" onClick={() => (close(), p.onPrevComment())}>
+                        Previous comment
+                      </MenuItem>
+                      <MenuItem keyHint="]" onClick={() => (close(), p.onNextComment())}>
+                        Next comment
+                      </MenuItem>
+                      <MenuItem onClick={() => (close(), void copyUrl?.(d.summary.url))}>
+                        Copy link
+                      </MenuItem>
+                      <MenuItem onClick={() => (close(), openExternal(d.summary.url))}>Open on GitHub ↗</MenuItem>
+                    </>
+                  )}
+                </MenuButton>
+              ) : null}
+            </div>
             {p.compact ? p.botStrip : null}
             {comfy ? (
               <>

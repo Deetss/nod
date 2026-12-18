@@ -44,9 +44,9 @@ describe('dispatch slot', () => {
   const html = (dispatch?: { pending?: boolean; reason?: string; onClick: () => void }) =>
     renderToStaticMarkup(createElement(ActionsPanel, { ...props, dispatch, bot: { held: false, onClick() {} } }));
 
-  it('renders the Orca button, disabled, while availability loads', () => {
+  it('keeps the Dispatch menu in place while Orca availability loads', () => {
     const out = html({ pending: true, onClick() {} });
-    expect(out).toMatch(/<button[^>]*disabled[^>]*>\s*Dispatch with Orca/);
+    expect(out).toMatch(/<button[^>]*rail-dispatch-btn[^>]*>Dispatch ▾/);
   });
 
   it('adds no extra reason text beside the buttons', () => {

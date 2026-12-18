@@ -1,6 +1,6 @@
 /* B1: the hub stopped answering. A row of its own between the top bar and the panes. */
 .app.has-hub-banner {
-  grid-template-rows: 48px 48px minmax(0, 1fr) 28px;
+  grid-template-rows: 44px 48px minmax(0, 1fr);
 }
 
 .hub-down {

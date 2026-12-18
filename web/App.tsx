@@ -10,7 +10,7 @@ import {
 import { ActionDialog, HelpSheet } from './Dialogs';
 import { screenPeople } from './mentions/mention-logic';
 import { PairDialog } from './PairDialog';
-import { ACTIVITY_HELP_KEYS, FOOTER_FINDINGS, FOOTER_FINDINGS_NARROW, issueHelpKeys, type KeyDef } from './keys';
+import { ACTIVITY_HELP_KEYS, issueHelpKeys } from './keys';
 import { bot, isFirstRun, loadedSettings } from './org-settings';
 import { SettingsDialog } from './settings/SettingsDialog';
 import { useConnection } from './settings/useConnection';
@@ -23,13 +23,13 @@ import { Welcome } from './settings/Welcome';
 import { ActivityView } from './ActivityView';
 import { activityBadge } from '../shared/activity';
 import { DetailBody, type ActionKind } from './DetailBody';
-import { PrHeader, PrLoadingHeader, ReviewBar } from './DetailPane';
+import { PrWorkspace } from './PrWorkspace';
+import { defaultTab, type PrTab } from './pr-workspace';
 import { DiffList, DiffToolbar, type ScrollRequest } from './DiffPane';
 import { groupThreads } from './inline/group-threads';
 import type { FileHead } from './file-actions';
 import { loadWrap, saveWrap } from './diff-view';
 import { loadHideViewed, saveHideViewed, treeOrder } from './tree-state';
-import { Footer } from './Footer';
 import { DensityContext, useAltHeld, useDensity } from './density';
 import { FollowContext } from './follow';
 import { FollowStatus } from './FollowStatus';
@@ -87,7 +87,6 @@ import { useSeenOnView } from './useSeenOnView';
 import { FixDialogs } from './FixDialogs';
 import { ALL_FAILING, useFixChecks, useResolveConflicts } from './useFixChecks';
 import { useFixComments } from './useFixComments';
-import { useFindingFocus } from './finding-focus';
 import { useFindings, type FindingControls } from './useFindings';
 import { EmptyPane } from './Logo';
 import { Skeleton } from './ui';
@@ -125,8 +124,6 @@ export function App() {
   const [drawer, setDrawer] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [help, setHelp] = useState(false);
-  const [orcaHints, setOrcaHints] = useState<KeyDef[]>([]);
-  const [footerKeys, setFooterKeys] = useState<KeyDef[]>();
   const [pairing, setPairing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SectionId | undefined>();
@@ -167,7 +164,7 @@ export function App() {
   const diffRef = useRef<HTMLDivElement>(null);
   const panesRef = useRef<HTMLElement>(null);
 
-  const pw = usePaneWidths(layout === 'three' ? 'three' : 'two', panesRef);
+  const pw = usePaneWidths('two', panesRef);
   const handle = (i: number, label: string) => (
     <PaneHandle
       label={label}
@@ -365,6 +362,23 @@ export function App() {
       if (next) scrollToFile(next.path);
     },
     [files, currentPath, scrollToFile],
+  );
+
+  // The workspace tab: the one picked for this PR, else Files while a file is unviewed, else Overview.
+  // While the detail loads, the last tab stays, so the body does not jump.
+  const [tabPick, setTabPick] = useState<{ id: string; tab: PrTab }>();
+  const lastTab = useRef<PrTab>('overview');
+  const shownDetail = detail.data && detail.data.summary.id === selected?.id ? detail.data : undefined;
+  const prTab: PrTab =
+    tabPick && tabPick.id === selected?.id ? tabPick.tab : shownDetail ? defaultTab(shownDetail) : lastTab.current;
+  lastTab.current = prTab;
+  const setPrTab = useCallback((tab: PrTab) => selected && setTabPick({ id: selected.id, tab }), [selected]);
+  const onFiles = useCallback(
+    (fn: () => void) => () => {
+      setPrTab('files');
+      fn();
+    },
+    [setPrTab],
   );
 
   const flushQueue = useCallback(() => {
@@ -573,24 +587,28 @@ export function App() {
     onDone: reloadAll,
   });
   findingResultRef.current = findings?.onSendResult;
-  const findingFocus = useFindingFocus();
 
   useHotkeys(
     {
-      fix: () => fix?.openMenu(ALL_FAILING),
+      fix: () => {
+        if (!fix) return;
+        setPrTab('checks');
+        fix.openMenu(ALL_FAILING);
+      },
       sendOrca: orcaUi.keys.send,
       openOrca: orcaUi.keys.open,
       next: () => move(1),
       prev: () => move(-1),
       open: () => selected && openPr(selected),
-      nextFile: () => stepFile(1),
-      prevFile: () => stepFile(-1),
-      viewed: () => {
+      // The file keys act on the diff, so they bring the Files tab forward.
+      nextFile: onFiles(() => stepFile(1)),
+      prevFile: onFiles(() => stepFile(-1)),
+      viewed: onFiles(() => {
         const f = files.find((x) => x.path === currentPath);
         if (f) void toggleViewed(f.path, !f.viewed);
-      },
-      interdiff: toggleMode,
-      wrap: toggleWrap,
+      }),
+      interdiff: onFiles(toggleMode),
+      wrap: onFiles(toggleWrap),
       hideViewed: toggleHideViewed,
       approve: () => startAction('approve'),
       request: () => startAction('request'),
@@ -824,16 +842,13 @@ export function App() {
         : {})}
     />
   );
-  // While the next PR loads, the last diff and body stay, dimmed and inert, in the same
-  // place in the tree. React then reuses their nodes, and nothing remounts until data arrives.
+  // While the next PR loads, the last diff stays, dimmed and inert, in the same place in the
+  // tree. React then reuses its nodes, and nothing remounts until data arrives.
   const lastDiff = useRef<ReactElement<{ stale?: boolean }> | null>(null);
-  const lastBody = useRef<ReactElement | null>(null);
   const loadingNext = !!selected && !diff.data && !diff.error;
   if (diff.data) lastDiff.current = liveDiffList;
   const diffList =
     loadingNext && lastDiff.current ? cloneElement(lastDiff.current, { stale: true }) : liveDiffList;
-  const liveBody = bodyProps ? <DetailBody {...bodyProps} /> : null;
-  if (liveBody) lastBody.current = liveBody;
 
   const phoneTab: PhoneTab = phoneActivity ? 'activity' : listView;
   const setPhoneTab = (t: PhoneTab) => {
@@ -956,8 +971,6 @@ export function App() {
           onGoPrs={goPrs}
           onRefresh={refresh}
           onNotice={(res) => orcaUi.handleNotice(res, false)}
-          onOrcaHints={setOrcaHints}
-          onFooterKeys={setFooterKeys}
         />
       ) : null}
       {visited.has('prs') ? (
@@ -1016,48 +1029,42 @@ export function App() {
               />
             }
           />
-        {layout !== 'one' ? handle(0, layout === 'three' ? 'Resize Inbox' : 'Resize Inbox and Review') : null}
-        {layout === 'three' ? (
-          <>
-            <section className="pane detail-pane" aria-label="PR detail">
-              <div className="pane-h pane-h-bare">PR DETAIL + FILES</div>
-              <div className="scroll">
-                {detail.error || !selected ? (
-                  detail.error ? (
-                    <div className="placeholder muted">{detail.error}</div>
-                  ) : (
-                    <EmptyPane title="Select a PR." hint="j k to move · Enter to open" />
-                  )
-                ) : (
-                  <>
-                    {d && liveBody ? <PrHeader detail={d} /> : <PrLoadingHeader pr={selected} />}
-                    <div
-                      className={`detail-body-slot${liveBody ? '' : ' is-stale'}`}
-                      inert={!liveBody || undefined}
-                      aria-busy={!liveBody || undefined}
-                    >
-                      {liveBody ?? lastBody.current ?? <Skeleton />}
-                    </div>
-                  </>
-                )}
-              </div>
-              {d ? (
-                <ReviewBar
-                  detail={d}
-                  disabled={limited}
-                  access={access}
-                  onAction={startAction}
-                  onChanged={reloadAll}
-                  bypass={bypass}
-                />
-              ) : null}
+        {layout !== 'one' ? handle(0, 'Resize Inbox') : null}
+        {layout !== 'one' ? (
+          selected ? (
+            <PrWorkspace
+              pr={selected}
+              detail={d}
+              error={detail.error}
+              tab={prTab}
+              onTab={setPrTab}
+              access={access}
+              disabled={limited}
+              bypass={bypass}
+              onAction={startAction}
+              onChanged={reloadAll}
+              onCopyLink={() => void copyUrl(selected.url)}
+              files={files}
+              currentPath={currentPath}
+              onOpenFile={scrollToFile}
+              toolbar={toolbar}
+              diff={diffList}
+              fix={fix}
+              resolve={resolve}
+              comments={comments}
+              findings={findings}
+              orca={orcaUi.section}
+              onOpenOrca={orcaUi.keys.open}
+            />
+          ) : (
+            <section className="pane pr-workspace" aria-label="Pull request">
+              {detail.error ? (
+                <div className="placeholder muted">{detail.error}</div>
+              ) : (
+                <EmptyPane title="Select a PR." hint="j k to move · Enter to open" />
+              )}
             </section>
-            {handle(1, 'Resize Detail')}
-            <section className="pane diff-pane" aria-label="Diff">
-              {toolbar}
-              {diffList}
-            </section>
-          </>
+          )
         ) : (
           <ReviewPane
             detail={d}
@@ -1077,12 +1084,6 @@ export function App() {
         )}
       </main>
       ) : null}
-      <Footer
-        narrow={narrow}
-        view={listView}
-        extra={listView === 'issues' ? orcaHints : undefined}
-        replace={listView === 'issues' ? footerKeys : findingFocus ? (narrow ? FOOTER_FINDINGS_NARROW : FOOTER_FINDINGS) : undefined}
-      />
       {action && dialogPr && d ? (
         <ActionDialog
           kind={action}

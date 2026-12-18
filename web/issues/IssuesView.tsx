@@ -1100,33 +1100,32 @@ export function IssuesView(p: IssuesViewProps) {
             {detailPane}
             {handle(1, 'Resize Detail')}
             <aside className="pane isidebar" aria-label="Metadata and actions">
-              <div className="pane-h pane-h-bare">METADATA + ACTIONS</div>
               <div className="scroll isidebar-scroll">
                 {cards}
+                <ActionsPanel
+                  disabled={disabled || !d}
+                  closed={d?.summary.state === 'closed'}
+                  onComment={() => composerRef.current?.focus()}
+                  onEditTitle={() => setEditingTitle(true)}
+                  onClose={startClose}
+                  onReopen={reopen}
+                  onNew={startNew}
+                  emphasis={emphasisFor(botVerdict)}
+                  dispatch={
+                    !orca.data || orca.data.available
+                      ? {
+                          reason: orcaReason,
+                          pending: !orca.data,
+                          ...(issueOrca.live && d ? { live: d.summary.number } : {}),
+                          onClick: openDispatch,
+                        }
+                      : undefined
+                  }
+                  bot={{ held: botHeld, onClick: openBot }}
+                  onSetupBot={onSetupBot}
+                />
                 {d ? <BotCheckCard detail={d} disabled={disabled} check={botCheck} trim={botTrim} /> : null}
               </div>
-              <ActionsPanel
-                disabled={disabled || !d}
-                closed={d?.summary.state === 'closed'}
-                onComment={() => composerRef.current?.focus()}
-                onEditTitle={() => setEditingTitle(true)}
-                onClose={startClose}
-                onReopen={reopen}
-                onNew={startNew}
-                emphasis={emphasisFor(botVerdict)}
-                dispatch={
-                  !orca.data || orca.data.available
-                    ? {
-                        reason: orcaReason,
-                        pending: !orca.data,
-                        ...(issueOrca.live && d ? { live: d.summary.number } : {}),
-                        onClick: openDispatch,
-                      }
-                    : undefined
-                }
-                bot={{ held: botHeld, onClick: openBot }}
-                onSetupBot={onSetupBot}
-              />
             </aside>
           </>
         ) : (

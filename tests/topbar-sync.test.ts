@@ -53,8 +53,11 @@ function render(f: Flags, onRefresh = () => {}): HTMLElement {
   return host;
 }
 
-const refreshBtn = (h: HTMLElement) => h.querySelector('.btn-refresh') as HTMLButtonElement;
-const syncText = (h: HTMLElement) => h.querySelector('.sync-text')?.textContent;
+const pill = (h: HTMLElement) => h.querySelector('.status-pill') as HTMLButtonElement;
+const openPop = (h: HTMLElement) => act(() => pill(h).click());
+const refreshLink = (h: HTMLElement) =>
+  [...h.querySelectorAll<HTMLButtonElement>('.status-link')].find((b) => b.textContent === 'Refresh') as HTMLButtonElement;
+const age = (h: HTMLElement) => h.querySelector('.status-sec .status-row > span')?.textContent;
 const status = (h: HTMLElement) => h.querySelector('.top-right > [role="status"]')?.textContent;
 
 beforeEach(() => {
@@ -70,31 +73,32 @@ afterEach(() => {
 });
 
 describe('Topbar sync feedback', () => {
-  it('shows the age and no spinner at rest', () => {
+  it('reads All good at rest, with the age and Refresh in the popover', () => {
     const h = render({ refreshing: false, syncing: false });
-    expect(syncText(h)).toMatch(/^Synced/);
-    expect(h.querySelector('.btn-refresh .spinner')).toBeNull();
-    expect(refreshBtn(h).getAttribute('aria-busy')).toBeNull();
+    expect(pill(h).textContent).toContain('All good');
+    openPop(h);
+    expect(age(h)).toMatch(/^Synced/);
+    expect(refreshLink(h).disabled).toBe(false);
   });
 
-  it('shows the spinner and aria state while a user refresh runs, and ignores clicks', () => {
+  it('reads Syncing while a user refresh runs, and its Refresh is off', () => {
     const onRefresh = vi.fn();
     const h = render({ refreshing: true, syncing: false }, onRefresh);
-    const b = refreshBtn(h);
-    expect(b.querySelector('.spinner')).not.toBeNull();
+    expect(pill(h).textContent).toContain('Syncing');
+    expect(pill(h).className).toContain('is-busy');
+    openPop(h);
+    expect(age(h)).toBe('Syncing...');
+    const b = refreshLink(h);
     expect(b.getAttribute('aria-busy')).toBe('true');
-    expect(b.getAttribute('aria-disabled')).toBe('true');
-    expect(b.disabled).toBe(false);
-    expect(syncText(h)).toBe('Syncing...');
     act(() => b.click());
     expect(onRefresh).not.toHaveBeenCalled();
   });
 
-  it('keeps the age for a background sync, with no spinner or busy button', () => {
+  it('stays All good through a background sync', () => {
     const h = render({ refreshing: false, syncing: true });
-    expect(syncText(h)).toBe('Synced just now');
-    expect(h.querySelector('.btn-refresh .spinner')).toBeNull();
-    expect(refreshBtn(h).getAttribute('aria-busy')).toBeNull();
+    expect(pill(h).textContent).toContain('All good');
+    openPop(h);
+    expect(age(h)).toBe('Synced just now');
   });
 
   it('announces Syncing then Synced for a user refresh only', () => {

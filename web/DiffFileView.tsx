@@ -287,7 +287,7 @@ function DiffFileViewImpl(p: DiffFileViewProps) {
             }}
           >
             <CommentIcon />
-            <span>Comment file</span>
+            <span>Comment</span>
           </button>
         ) : null}
         <label className="df-viewed" onClick={(e) => e.stopPropagation()}>

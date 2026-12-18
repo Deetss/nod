@@ -56,6 +56,7 @@ import './phone/phone-fit.css';
 import './phone/phone-search.css';
 import './phone/phone-swipe.css';
 import './phone/phone-review.css';
+import './layout-a.css';
 
 migrateStorageKeys();
 rememberApk();

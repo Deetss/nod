@@ -46,7 +46,12 @@ const panel = (bot: { held: boolean; onClick: () => void }) =>
     bot,
   });
 
-const buttons = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>('button')];
+// The rail keeps Orca and the bot in its Dispatch menu, so the menu opens first.
+const buttons = (el: HTMLElement) => {
+  const menu = el.querySelector<HTMLButtonElement>('.rail-dispatch-btn');
+  if (menu?.getAttribute('aria-expanded') === 'false') act(() => menu.click());
+  return [...el.querySelectorAll<HTMLButtonElement>('button')];
+};
 const byText = (el: HTMLElement, text: string) => buttons(el).find((b) => b.textContent?.startsWith(text));
 
 describe('Hand to Bot button', () => {

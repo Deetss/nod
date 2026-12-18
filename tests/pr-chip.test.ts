@@ -79,15 +79,15 @@ describe('status chip in the PR row', () => {
     expect(chip?.querySelector('.spinner') !== null).toBe(spins);
   });
 
-  it('shows the muted status text and no chip at rest', () => {
+  it('shows the row status label and no chip at rest', () => {
     const el = mount('comfortable', view());
     expect(el.querySelector('.pr-chip')).toBeNull();
-    expect(el.querySelector('.row-status')?.textContent).toBe('1 approval');
+    expect(el.querySelector('.row-state')).not.toBeNull();
   });
 
-  it('shows no chip in compact density', () => {
+  it('shows the chip in compact density too, since Layout A has one row style', () => {
     const el = mount('compact', view('merged'));
-    expect(el.querySelector('.pr-chip')).toBeNull();
+    expect(el.querySelector('.pr-chip')).not.toBeNull();
   });
 
   it('marks a fading row as exiting', () => {

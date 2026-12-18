@@ -244,6 +244,27 @@ export function SubIssuesCard(p: SubIssuesCardProps) {
 
   const menuChild = menu ? rows.find((r) => r.id === menu.id) : undefined;
 
+  // No children: one hairline row with the two actions (r2-spec 3.4, issue #8). The keys show on Alt.
+  if (rows.length === 0) {
+    return (
+      <div className="sub-empty-row" role="group" aria-label="Sub-issues">
+        <span className="muted">No sub-issues</span>
+        <span className="muted" aria-hidden="true">
+          ·
+        </span>
+        <button type="button" className="sub-empty-act btn-link" aria-keyshortcuts="N" disabled={p.disabled} onClick={p.onCreate}>
+          Create <KeyCap>N</KeyCap>
+        </button>
+        <span className="muted" aria-hidden="true">
+          ·
+        </span>
+        <button type="button" className="sub-empty-act btn-link" aria-keyshortcuts="E" disabled={p.disabled} onClick={p.onAdd}>
+          Add existing <KeyCap>E</KeyCap>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <Card
       title="Sub-issues"
@@ -257,13 +278,7 @@ export function SubIssuesCard(p: SubIssuesCardProps) {
         ) : undefined
       }
     >
-      {rows.length === 0 ? (
-        <div className="sub-empty">
-          <p>No sub-issues yet. Break this issue into smaller ones, in this repo or another.</p>
-          <p className="muted small">Up to 100 per issue, nested up to 8 levels.</p>
-        </div>
-      ) : (
-        <ul
+      <ul
           ref={listRef}
           className={`sub-list${drag ? ' is-dragging' : ''}`}
           aria-label="Sub-issues"
@@ -345,7 +360,6 @@ export function SubIssuesCard(p: SubIssuesCardProps) {
             );
           })}
         </ul>
-      )}
       <div className="sub-foot">
         <Btn keyHint="N" disabled={p.disabled || full} onClick={p.onCreate}>
           Create sub-issue

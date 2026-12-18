@@ -13,7 +13,8 @@ import {
 const LAYOUTS: readonly PaneLayout[] = ['three', 'two', 'issues', 'issues-two'];
 
 // v2 drops widths saved while the container measurement could be stale.
-const key = (layout: PaneLayout) => `nod-panes-v2-${layout}`;
+// v3: Layout A moved the list to 340px, so widths saved for the old layout are dropped.
+const key = (layout: PaneLayout) => `nod-panes-v3-${layout}`;
 
 function load(layout: PaneLayout): number[] | null {
   try {

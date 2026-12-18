@@ -43,7 +43,7 @@ export function ThreadCard({
   );
 }
 
-function CommitsCard({ detail }: { detail: PrDetail }) {
+export function CommitsCard({ detail }: { detail: PrDetail }) {
   const since = detail.newCommits > 0 ? `, ${detail.newCommits} since your review` : '';
   return (
     <section className="card" aria-label="Commits">

@@ -78,42 +78,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Topbar phone button', () => {
+/** The status popover's Paired phone section, opened from the pill. */
+async function pairedSection(el: HTMLElement): Promise<HTMLElement | undefined> {
+  await act(async () => el.querySelector<HTMLButtonElement>('.status-pill')?.click());
+  return [...el.querySelectorAll<HTMLElement>('.status-sec')].find((s) => s.querySelector('.status-h')?.textContent === 'Paired phone');
+}
+
+describe('Topbar paired phone row', () => {
   it.each([
-    [0, undefined, 'Pair phone, no phones paired', 'Pair phone (P)'],
-    [2, '2', 'Pair phone, 2 phones paired', 'Pair phone (P). 2 phones paired.'],
-    [12, '9+', 'Pair phone, 12 phones paired', 'Pair phone (P). 12 phones paired.'],
-  ] as const)('with %i devices shows badge %s', async (count, badge, label, title) => {
+    [0, 'No phones paired'],
+    [1, '1 phone'],
+    [12, '12 phones'],
+  ] as const)('with %i devices reads %s', async (count, text) => {
     stubDevices(count);
     const el = await render(topbar());
-    const btn = el.querySelector<HTMLButtonElement>('.pair-btn');
-    expect(btn?.getAttribute('aria-label')).toBe(label);
-    expect(btn?.title).toBe(title);
-    expect(btn?.querySelector('.view-badge')?.textContent).toBe(badge);
+    const sec = await pairedSection(el);
+    expect(sec?.querySelector('.status-row > span')?.textContent).toBe(text);
   });
 
-  it('sits directly before the bell', async () => {
+  it('keeps the bell and the gear in the top bar', async () => {
     stubDevices(1);
     const el = await render(topbar());
-    const labels = [...el.querySelectorAll('.top-icons > *')].map(
-      (n) => n.querySelector('button')?.getAttribute('aria-label') ?? n.getAttribute('aria-label'),
-    );
-    expect(labels[0]).toBe('Pair phone, 1 phone paired');
-    expect(el.querySelector('.top-icons .notify-menu')).not.toBeNull();
+    expect(el.querySelector('.top-right .notify-menu')).not.toBeNull();
+    expect(el.querySelector('.top-right [aria-label="Settings"]')).not.toBeNull();
   });
 
   it('is hidden when the devices request fails', async () => {
     stubDevices('fail');
     const el = await render(topbar());
-    expect(el.querySelector('.pair-btn')).toBeNull();
+    expect(await pairedSection(el)).toBeUndefined();
     expect(el.querySelector('.notify-menu')).not.toBeNull();
   });
 
-  it('calls onPairPhone on click', async () => {
+  it('calls onPairPhone from Pair phone', async () => {
     stubDevices(0);
     const onPairPhone = vi.fn();
     const el = await render(topbar(onPairPhone));
-    await act(async () => el.querySelector<HTMLButtonElement>('.pair-btn')?.click());
+    const sec = await pairedSection(el);
+    await act(async () => sec?.querySelector<HTMLButtonElement>('.status-link')?.click());
     expect(onPairPhone).toHaveBeenCalledOnce();
   });
 });
