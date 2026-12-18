@@ -4,6 +4,14 @@ import type { Theme } from './Topbar';
 
 export type Layout = 'three' | 'two' | 'one';
 
+/**
+ * Attributes for a view that stays mounted while another view shows. CSS takes it out of the
+ * layout but keeps its box, so its scroll positions and filters survive the switch.
+ */
+export function parkedProps(parked: boolean | undefined): { 'data-parked'?: true; inert?: true; 'aria-hidden'?: true } {
+  return parked ? { 'data-parked': true, inert: true, 'aria-hidden': true } : {};
+}
+
 /** The least time between two window-return reads of one source. */
 export const REVISIT_GAP_MS = 30_000;
 

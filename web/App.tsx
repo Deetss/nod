@@ -49,7 +49,7 @@ import { initialView, saveView, scrollRowIntoView, type ListView } from './list-
 import { ReviewPane } from './ReviewPane';
 import { Topbar, type SearchItem } from './Topbar';
 import { STATE_PARAM, api } from './api';
-import { useHotkeys, useLayout, useTheme } from './hooks';
+import { parkedProps, useHotkeys, useLayout, useTheme } from './hooks';
 import { isLive } from './ci';
 import { LinkRouterContext, isKnownRepo, openExternal, resolveItemLink, type ItemLink } from './links';
 
@@ -103,6 +103,10 @@ export function App() {
   const [density, setDensity] = useDensity();
   useAltHeld();
   const [listView, setListView] = useState<ListView>(() => initialView(window.location.search));
+  // A view mounts on its first visit and then stays mounted, parked while another view shows.
+  const visitedRef = useRef(new Set<ListView>());
+  visitedRef.current.add(listView);
+  const visited = visitedRef.current;
   const layout = useLayout(listView === 'issues' ? 1100 : 1400);
   const narrow = layout !== 'three';
   const phone = usePhone();
@@ -918,10 +922,11 @@ export function App() {
         }}
       />
       {localMode.down ? <HubDownBanner retrying={localMode.retrying} onRetry={localMode.retry} /> : null}
-      {listView === 'activity' ? (
+      {visited.has('activity') ? (
         <ActivityView
           activity={activity}
-          active={!help && !pairing && !settingsShown}
+          active={!help && !pairing && !settingsShown && listView === 'activity'}
+          parked={listView !== 'activity'}
           onOpen={(item) => openTarget({ kind: item.kind, repo: item.repo, number: item.number })}
           onHelp={() => setHelp(true)}
           onRefresh={refresh}
@@ -929,14 +934,16 @@ export function App() {
           onGoIssues={goIssues}
           onGoActivity={goActivity}
         />
-      ) : listView === 'issues' ? (
+      ) : null}
+      {visited.has('issues') ? (
         <IssuesView
           state={issues}
           layout={layout}
           seenLocal={issueSeen}
           onSeen={markIssueSeen}
           target={issueTarget}
-          active={!help && !pairing && !settingsShown}
+          active={!help && !pairing && !settingsShown && listView === 'issues'}
+          parked={listView !== 'issues'}
           onPair={() => setPairing(true)}
           onSetupBot={() => {
             setSettingsSection('bot');
@@ -952,8 +959,10 @@ export function App() {
           onOrcaHints={setOrcaHints}
           onFooterKeys={setFooterKeys}
         />
-      ) : (
+      ) : null}
+      {visited.has('prs') ? (
       <main
+        {...parkedProps(listView !== 'prs')}
         className="panes"
         data-view={view}
         ref={panesRef}
@@ -1067,7 +1076,7 @@ export function App() {
           />
         )}
       </main>
-      )}
+      ) : null}
       <Footer
         narrow={narrow}
         view={listView}

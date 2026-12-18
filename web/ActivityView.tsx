@@ -19,7 +19,7 @@ import {
   type ActivityHandle,
 } from './activity-ui';
 import { ActivityTimeline } from './ActivityTimeline';
-import { isTyping } from './hooks';
+import { isTyping, parkedProps } from './hooks';
 import { IssueIcon, PrIcon } from './phone/PhoneIcons';
 import { Btn } from './ui';
 import { repoLabel } from './repo-label';
@@ -28,6 +28,8 @@ interface ActivityViewProps {
   activity: ActivityHandle;
   /** False while a dialog owns the keyboard. */
   active: boolean;
+  /** Another view shows: this one stays mounted, out of sight, with its scroll and filter. */
+  parked?: boolean;
   onOpen: (item: ActivityItemRef) => void;
   onHelp: () => void;
   onRefresh: () => void;
@@ -207,7 +209,7 @@ export function ActivityView(p: ActivityViewProps) {
   }
 
   return (
-    <main className="panes act-panes" aria-label="Activity">
+    <main className="panes act-panes" aria-label="Activity" {...parkedProps(p.parked)}>
       <section className="pane act-list-pane" aria-label="Activity list">
         <div className="act-chips" role="tablist" aria-label="Activity filter">
           {chips.map((c) => (
