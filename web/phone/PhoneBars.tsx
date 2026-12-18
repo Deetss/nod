@@ -1,7 +1,7 @@
 import { useId, useState, type CSSProperties, type RefObject } from 'react';
 import type { Density } from '../density';
 import { AlertIcon, ClockIcon } from '../ui';
-import { ActivityIcon, IssueIcon, MoreIcon, PrIcon } from './PhoneIcons';
+import { ActivityIcon, IssueIcon, PrIcon, SearchIcon } from './PhoneIcons';
 import { orgUrl } from '../org-settings';
 import { badgeText, syncTone, tabName, type PhoneTab, type SyncStatus, type TabBadge } from './phone-logic';
 import { PhoneNotifySheet } from './PhoneNotifySheet';
@@ -29,6 +29,18 @@ interface AppBarProps {
   /** The Connections row's mark. A danger state also lights the dot on ···. */
   connections: ChipTone;
   onConnections: () => void;
+  /** List tabs: the round search button beside the health button. */
+  onSearch?: () => void;
+  /** List tabs: the filter sheet, from the menu. `filtersOn` counts the ticked sections. */
+  onFilters?: () => void;
+  filtersOn?: number;
+}
+
+/** The health glyph on the round menu button: never colour alone (r2-spec 4.1). */
+function healthGlyph(tone: string | undefined): { glyph: string; word: string } {
+  if (tone === 'danger') return { glyph: '✕', word: 'problem' };
+  if (tone) return { glyph: '!', word: 'warning' };
+  return { glyph: '✓', word: 'all good' };
 }
 
 export function AppBar(p: AppBarProps) {
@@ -63,15 +75,22 @@ export function AppBar(p: AppBarProps) {
           {p.title}
           {p.total ? <span className="ph-apptitle-total">{p.total}</span> : null}
         </h1>
+        {p.onSearch ? (
+          <button type="button" className="ph-iconbtn ph-roundbtn ph-searchbtn" aria-label={`Search ${p.title.toLowerCase()}`} onClick={p.onSearch}>
+            <SearchIcon />
+          </button>
+        ) : null}
         <button
           type="button"
-          className="ph-iconbtn ph-more"
-          aria-label={p.connections === 'danger' ? 'More, connection problem' : tone ? 'More, sync problem' : 'More'}
+          className="ph-iconbtn ph-roundbtn ph-more"
+          data-tone={tone}
+          aria-label={`More, ${p.connections === 'danger' ? 'connection problem' : tone ? 'sync problem' : healthGlyph(tone).word}`}
           aria-expanded={menu}
           onClick={() => setMenu(!menu)}
         >
-          <MoreIcon />
-          {tone ? <span className="ph-sync-dot" data-tone={tone} aria-hidden="true" /> : null}
+          <span className="ph-health" aria-hidden="true">
+            {healthGlyph(tone).glyph}
+          </span>
         </button>
         <span className="sr-only" role="status">
           {announce ? p.sync.title : null}
@@ -85,6 +104,11 @@ export function AppBar(p: AppBarProps) {
                 Connections
               </button>
               <SyncBlock sync={p.sync} busy={running || p.syncing} onSync={syncNow} />
+              {p.onFilters ? (
+                <button type="button" role="menuitem" onClick={run(p.onFilters)}>
+                  Filter{p.filtersOn ? ` (${p.filtersOn} on)` : ''}
+                </button>
+              ) : null}
               <button
                 type="button"
                 role="menuitem"

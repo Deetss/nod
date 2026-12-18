@@ -89,7 +89,6 @@ import { ALL_FAILING, useFixChecks, useResolveConflicts } from './useFixChecks';
 import { useFixComments } from './useFixComments';
 import { useFindings, type FindingControls } from './useFindings';
 import { EmptyPane } from './Logo';
-import { Skeleton } from './ui';
 
 interface QueuedView {
   prId: string;

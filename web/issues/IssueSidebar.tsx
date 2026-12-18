@@ -201,27 +201,6 @@ function EditLink({ disabled, onClick, children = 'Edit' }: EditLinkProps) {
   );
 }
 
-interface EmptyLineProps {
-  text: string;
-  action: string;
-  disabled: boolean;
-  onClick: () => void;
-}
-
-function EmptyLine({ text, action, disabled, onClick }: EmptyLineProps) {
-  return (
-    <section className="icard icard-empty">
-      <div className="icard-empty-line">
-        <span>{text}</span>
-        <span aria-hidden="true">·</span>
-        <EditLink disabled={disabled} onClick={onClick}>
-          {action}
-        </EditLink>
-      </div>
-    </section>
-  );
-}
-
 /** One rail section: a 12px uppercase label, an optional Edit link, then the value (r2-spec 3.4). */
 function RailSection({ title, edit, children }: { title: string; edit?: React.ReactNode; children: React.ReactNode }) {
   return (

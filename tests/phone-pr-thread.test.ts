@@ -46,7 +46,7 @@ const PR = {
 } as unknown as PrSummary;
 
 const DATA = {
-  detail: { data: { thread: THREAD, checks: [], commits: [], commitTotal: 0, newCommits: 0 } as unknown as PrDetail },
+  detail: { data: { thread: THREAD, body: '', checks: [], commits: [], commitTotal: 0, newCommits: 0 } as unknown as PrDetail },
   diff: {},
   files: [],
   toggleViewed: vi.fn(),

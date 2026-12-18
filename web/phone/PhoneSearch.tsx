@@ -1,34 +1,7 @@
 import type { ReactNode } from 'react';
-import { filterBadge, filterButtonLabel, filterCountText, resultsLine } from './bottom-search';
-import { FilterIcon, SearchIcon } from './PhoneIcons';
+import { filterCountText, resultsLine } from './bottom-search';
+import { SearchIcon } from './PhoneIcons';
 import { EmptyBlock } from './PhoneStates';
-
-/** Floating search pill and filter button, 16px above the tab bar. */
-export function BottomBar(p: { placeholder: string; filtersOn: number; onSearch: () => void; onFilters: () => void }) {
-  const badge = filterBadge(p.filtersOn);
-  return (
-    <div className="ph-bottombar">
-      <button type="button" className="ph-pill" aria-label={p.placeholder} onClick={p.onSearch}>
-        <SearchIcon />
-        <span className="ph-pill-text">{p.placeholder}</span>
-      </button>
-      <button
-        type="button"
-        className={`ph-iconbtn ph-filterbtn${badge ? ' is-on' : ''}`}
-        aria-label={filterButtonLabel(p.filtersOn)}
-        aria-haspopup="dialog"
-        onClick={p.onFilters}
-      >
-        <FilterIcon />
-        {badge ? (
-          <span className="ph-filter-badge" aria-hidden="true">
-            {badge}
-          </span>
-        ) : null}
-      </button>
-    </div>
-  );
-}
 
 /** The search field on top of the keyboard, with Cancel. */
 export function SearchBand(p: {

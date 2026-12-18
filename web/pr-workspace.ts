@@ -54,7 +54,8 @@ export function blockers(d: PrDetail): Blocker[] {
   if (d.reviewDecision === 'CHANGES_REQUESTED') out.push({ kind: 'changes', glyph: '!', tone: 'attention', label: 'Changes requested' });
   const open = openThreads(d);
   if (open > 0) out.push({ kind: 'threads', glyph: '!', tone: 'attention', label: `${plural(open, 'review thread', 'review threads')} open` });
-  if (d.summary.isDraft) out.push({ kind: 'draft', glyph: '○', tone: 'muted', label: 'Draft: not ready for review' });
+  // A detail cached without its summary has no draft flag; the list row shows Draft then.
+  if (d.summary?.isDraft) out.push({ kind: 'draft', glyph: '○', tone: 'muted', label: 'Draft: not ready for review' });
   return out;
 }
 

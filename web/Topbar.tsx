@@ -162,12 +162,6 @@ function ViewSwitch({ view, prUnseen, issueUnseen, activityUnseen, onView }: Vie
   );
 }
 
-/** Badge text for the paired phone count. Nothing at 0, `9+` above 9. */
-export function pairBadge(count: number): string | undefined {
-  if (count <= 0) return undefined;
-  return count > 9 ? '9+' : String(count);
-}
-
 /**
  * Paired phone count, or undefined until loaded or when the request fails (the phone is not
  * loopback). Fetches on mount and each time the dialog closes.

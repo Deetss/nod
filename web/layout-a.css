@@ -895,3 +895,143 @@ html[data-density] .isidebar-scroll {
   font-size: 12px;
   line-height: 18px;
 }
+
+/* Phone (r2-spec 4): round search and health buttons, 60px rows, no floating search pill. */
+.ph-roundbtn {
+  background: var(--bgColor-neutral-muted);
+  border-color: transparent;
+}
+.ph-health {
+  font: 600 16px/1 var(--fontStack-system);
+  color: var(--fgColor-success);
+}
+.ph-more[data-tone='attention'] .ph-health {
+  color: var(--fgColor-attention);
+}
+.ph-more[data-tone='danger'] .ph-health {
+  color: var(--fgColor-danger);
+}
+.phone .ph-lrow2 {
+  height: 60px;
+  gap: 2px;
+  justify-content: center;
+  padding: 0 20px;
+}
+.phone .ph-lrow2 .ph-dot {
+  left: 8px;
+  top: 17px;
+  width: 6px;
+  height: 6px;
+}
+.ph-lrow2-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ph-lrow2-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fgColor-default);
+  font-size: 15px;
+  line-height: 20px;
+}
+.ph-lrow2.is-unread .ph-lrow2-title {
+  font-weight: 600;
+}
+.ph-lrow2-state {
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ph-lrow2-meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fgColor-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.ph-state-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ph-state-pills .ws-pill {
+  height: 24px;
+}
+.phone .ph-blocker {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--borderColor-hairline);
+  text-align: left;
+  font-size: 15px;
+  line-height: 20px;
+}
+.ph-blocker-glyph {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font-weight: 600;
+}
+.ph-blocker-glyph.is-danger {
+  color: var(--fgColor-danger);
+}
+.ph-blocker-glyph.is-attention {
+  color: var(--fgColor-attention);
+}
+.ph-blocker-glyph.is-muted,
+.ph-blocker-go {
+  color: var(--fgColor-muted);
+}
+.ph-blocker-label {
+  flex: 1;
+  min-width: 0;
+}
+.ph-desc {
+  font-size: 15px;
+  line-height: 24.75px;
+}
+.ph-desc.is-folded {
+  max-height: 100px;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+.phone .ph-showmore {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--fgColor-accent);
+  font-size: 15px;
+}
+.ph-actionbar > .ph-btn {
+  flex: 1;
+  min-height: 48px;
+}
+.phone .ph-section-title {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--fgColor-muted);
+}
+.phone .ph-section-count {
+  font-size: 12px;
+  color: var(--fgColor-muted);
+}
+/* The page title sits beside the two round buttons while expanded. */
+.ph-appbar .ph-apptitle {
+  right: calc(124px - 76px * var(--ph-p));
+  bottom: calc(26px - 10px * var(--ph-p));
+}

@@ -42,7 +42,7 @@ import { useLargeTitle } from './useLargeTitle';
 import { useBarHide } from './useBarHide';
 import { useKeyboardInset } from './useKeyboardInset';
 import { flatResults, sectionShown, shownTotal, toggleFilter, type FilterSet } from './bottom-search';
-import { BottomBar, SearchBand, SearchResults } from './PhoneSearch';
+import { SearchBand, SearchResults } from './PhoneSearch';
 import { PhoneFilterSheet } from './PhoneFilterSheet';
 import { projectOff } from '../../shared/connection';
 import { clockOf, tokenBlocks } from '../Banner';
@@ -260,13 +260,8 @@ export function PhoneApp(p: PhoneAppProps) {
   };
 
   const activityNew = activityBadge(p.activity.feed, p.activity.lastVisit);
-  const headerTotal: Record<PhoneTab, string | undefined> = {
-    prs: prsLoading ? undefined : `${formatNum(prAllTotal(inbox.data?.sections ?? []))} open`,
-    issues: issuesLoading
-      ? undefined
-      : `${formatNum(issues.data?.sections.find((s) => s.key === 'all')?.count ?? 0)} open`,
-    activity: activityNew > 0 ? `${formatNum(activityNew)} new` : undefined,
-  };
+  // The list tabs show only their title (r2-spec 4.1); Activity keeps its new count.
+  const activityTotal = activityNew > 0 ? `${formatNum(activityNew)} new` : undefined;
 
   const selectTab = (t: PhoneTab) => {
     if (expandedRow !== undefined && t !== p.tab) setExpanded(undefined);
@@ -295,7 +290,7 @@ export function PhoneApp(p: PhoneAppProps) {
   const leaveSearch = () => {
     setQuery('');
     setSearching(false);
-    requestAnimationFrame(() => shell.current?.querySelector<HTMLElement>('.ph-pill')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => shell.current?.querySelector<HTMLElement>('.ph-searchbtn')?.focus({ preventScroll: true }));
   };
   const setSearchingLayer = (on: boolean) => {
     if (on) {
@@ -392,7 +387,7 @@ export function PhoneApp(p: PhoneAppProps) {
   return (
     <div
       ref={shell}
-      className={`phone${searching ? ' is-searching' : ''}${listTab ? ' has-bottombar' : ''}`}
+      className={`phone${searching ? ' is-searching' : ''}`}
       data-sheet={root ? 'open' : undefined}
       style={searching && keyboard ? { bottom: 'auto', height: keyboard } : undefined}
     >
@@ -400,7 +395,7 @@ export function PhoneApp(p: PhoneAppProps) {
       <main className="ph-main">
         <AppBar
           title={tabTitle(p.tab)}
-          total={headerTotal[p.tab]}
+          total={listTab ? undefined : activityTotal}
           density={p.density}
           theme={p.theme}
           menu={menu}
@@ -413,6 +408,9 @@ export function PhoneApp(p: PhoneAppProps) {
           onCheckUpdates={updates.check}
           connections={connsTone}
           onConnections={openConnsFromMenu}
+          {...(listTab && !searching
+            ? { onSearch: () => setSearchingLayer(true), onFilters: () => setFilterLayer(true), filtersOn }
+            : {})}
         />
         <SwipePager
           pager={pager}
@@ -465,14 +463,6 @@ export function PhoneApp(p: PhoneAppProps) {
             />,
           ]}
         />
-        {listTab && !searching ? (
-          <BottomBar
-            placeholder={placeholder}
-            filtersOn={filtersOn}
-            onSearch={() => setSearchingLayer(true)}
-            onFilters={() => setFilterLayer(true)}
-          />
-        ) : null}
       </main>
       {searching ? (
         <SearchBand

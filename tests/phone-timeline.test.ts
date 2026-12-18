@@ -118,22 +118,19 @@ describe('phone PR sheet status box', () => {
     expect(tabs(el).map((t) => t.textContent?.split(' ')[0])).toEqual(['Overview', 'Files', 'Thread', 'Checks']);
   });
 
-  it('shows the merge status box first in Overview and drops the CI pill and Reviews line', () => {
+  it('shows the state pills and one row per blocker in Overview, with no status box', () => {
     const el = mountPr(prData());
-    expect(el.querySelector('.ph-pills')?.textContent).toBe('Open');
+    expect(el.querySelector('.ph-pills')?.textContent).toContain('Checks 2/3');
     expect(el.querySelector('.ph-reviews')).toBeNull();
     act(() => tab(el, 'Overview').click());
-    const box = el.querySelector('section[aria-label="Merge status"]');
-    expect(box).not.toBeNull();
-    expect(el.querySelector('.ph-status-box')?.firstElementChild).toBe(box);
+    expect(el.querySelector('section[aria-label="Merge status"]')).toBeNull();
+    expect(el.querySelector('.ph-blocker')?.textContent).toContain('check fails');
   });
 
-  it('opens the Checks tab from the checks row, with no inline list', () => {
+  it('opens the Checks tab from the failing checks row', () => {
     const el = mountPr(prData());
     act(() => tab(el, 'Overview').click());
-    const row = el.querySelector<HTMLButtonElement>('.msb-row-checks');
-    expect(row?.getAttribute('aria-expanded')).toBeNull();
-    expect(el.querySelector('.msb-checks')).toBeNull();
+    const row = [...el.querySelectorAll<HTMLButtonElement>('.ph-blocker')].find((b) => b.textContent?.includes('check'));
     act(() => row?.click());
     expect(tab(el, 'Checks').getAttribute('aria-selected')).toBe('true');
   });
@@ -149,10 +146,11 @@ describe('phone PR sheet status box', () => {
     expect(rows.map(ring)).toEqual([false, false, true]);
   });
 
-  it('opens the Thread tab from a review row', () => {
+  it('opens the Thread tab from the Changes requested row', () => {
     const el = mountPr(prData({ reviewDecision: 'CHANGES_REQUESTED', changeRequests: 1 } as Partial<PrDetail>));
     act(() => tab(el, 'Overview').click());
-    act(() => el.querySelector<HTMLButtonElement>('.msb-row-review')?.click());
+    const row = [...el.querySelectorAll<HTMLButtonElement>('.ph-blocker')].find((b) => b.textContent?.includes('Changes requested'));
+    act(() => row?.click());
     expect(tab(el, 'Thread').getAttribute('aria-selected')).toBe('true');
   });
 

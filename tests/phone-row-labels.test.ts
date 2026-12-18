@@ -55,37 +55,16 @@ describe('phone issue row labels', () => {
     expect(splitChips(labels, PHONE_CHIPS_MAX.compact)).toMatchObject({ extra: 4 });
   });
 
-  const shownMore = (el: HTMLElement) => el.querySelector('.ph-lrow-chips .chip-more:not([hidden])');
-
-  it('renders at most the comfortable limit plus a +n chip with its title', () => {
-    const el = render(issue(5));
-    expect(el.querySelectorAll('.ph-lrow-chips .label-chip')).toHaveLength(2);
-    expect(shownMore(el)?.textContent).toBe('+3');
-    expect(shownMore(el)?.getAttribute('title')).toBe('3 more labels');
-  });
-
-  it('renders one chip in compact density', () => {
-    const el = render(issue(3), 'compact');
-    expect(el.querySelectorAll('.ph-lrow-chips .label-chip')).toHaveLength(1);
-    expect(shownMore(el)?.textContent).toBe('+2');
-  });
-
-  it('shows no +n chip when every label fits', () => {
-    const el = render(issue(2));
-    expect(el.querySelectorAll('.ph-lrow-chips .label-chip')).toHaveLength(2);
-    expect(shownMore(el)).toBeNull();
-  });
-
-  it('does not reuse the tab-bar chip class on the row container', () => {
-    const el = render(issue(2));
-    expect(el.querySelector('.ph-chips')).toBeNull();
-    expect(el.querySelector('.ph-lrow-chips')).not.toBeNull();
-  });
-
-  it('renders no chip container without labels and keeps the comment count', () => {
-    const el = render(issue(0));
+  // Layout A rows are 2 lines (r2-spec 4.1): the first label rides in the meta line, with no chips.
+  it('puts the first label in the meta line and draws no chips', () => {
+    const el = render(issue(3));
     expect(el.querySelector('.ph-lrow-chips')).toBeNull();
-    expect(el.querySelector('.ph-lrow-comments')?.textContent).toBe('2');
+    expect(el.querySelector('.ph-lrow2-meta')?.textContent).toContain('· label-1 ·');
+  });
+
+  it('leaves the label out of the meta line when there is none', () => {
+    const el = render(issue(0));
+    expect(el.querySelector('.ph-lrow2-meta')?.textContent).not.toContain('label');
   });
 
   it('reads every label in the row label', () => {
@@ -93,16 +72,13 @@ describe('phone issue row labels', () => {
     expect(el.querySelector('.ph-lrow')?.getAttribute('aria-label')).toContain('labels label-1, label-2, label-3');
   });
 
-  it('shows no status line when no project is configured', () => {
+  it('shows no status when no project is configured', () => {
     const el = render(issue(1));
-    expect(el.querySelector('.ph-lrow-status')).toBeNull();
-    expect(el.querySelector('.ph-lrow')?.getAttribute('aria-label')).not.toContain('No project status');
+    expect(el.querySelector('.ph-lrow2-state')).toBeNull();
   });
 
-  it('shows the dash and No project status when the project resolved but the issue is not on it', () => {
-    const el = render(issue(1), 'comfortable', true);
-    expect(el.querySelector('.ph-lrow-glyph')?.className).toContain('is-none');
-    expect(el.querySelector('.ph-lrow-sentence')?.textContent).toBe('No project status');
-    expect(el.querySelector('.ph-lrow')?.getAttribute('aria-label')).toContain('No project status');
+  it('shows the project status with its glyph when the project resolved', () => {
+    const el = render({ ...issue(1), status: 'In progress' }, 'comfortable', true);
+    expect(el.querySelector('.ph-lrow2-state')?.textContent).toBe('◐ In progress');
   });
 });

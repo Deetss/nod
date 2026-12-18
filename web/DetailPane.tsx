@@ -7,16 +7,11 @@ import {
   type ReviewAccess,
 } from '../shared/pr-actions';
 import { BypassError, BypassMergeBtn, BypassStrip, type BypassControl } from './BypassMerge';
-import { mergeMethodLabel, type PrDetail, type PrSummary } from '../shared/types';
+import { mergeMethodLabel, type PrDetail } from '../shared/types';
 import type { ActionKind } from './DetailBody';
-import { CopyLinkButton } from './copy-link';
 import { useDensityValue } from './density';
-import { ClosedPill } from './ClosedSection';
-import { useFollow } from './follow';
-import { PrChip } from './PrChip';
 import { PendingDrafts } from './PendingDrafts';
-import { openExternal } from './links';
-import { Btn, ExternalIcon, formatAge } from './ui';
+import { Btn, formatAge } from './ui';
 import { repoLabel } from './repo-label';
 
 const noop = () => {};
@@ -49,54 +44,6 @@ export function Branches({ detail }: { detail: PrDetail }) {
       <span className="chip chip-accent" title={detail.headRef}>
         {detail.headRef}
       </span>
-    </div>
-  );
-}
-
-export function PrHeader({ detail }: { detail: PrDetail }) {
-  const { kind } = useFollow(detail.summary.id, detail.summary.autoMerge);
-  return (
-    <div className="pr-header">
-      <div className="pr-title-row">
-        <h1 className="pr-title clamp2" title={detail.summary.title}>
-          {detail.summary.title}
-        </h1>
-        {detail.summary.isDraft ? <span className="draft-chip">Draft</span> : null}
-        <Btn className="pr-open" keyHint="O" onClick={() => openExternal(detail.summary.url)}>
-          <ExternalIcon /> Open on GitHub
-        </Btn>
-        <CopyLinkButton url={detail.summary.url} variant="header" />
-      </div>
-      <PrMeta detail={detail} />
-      <Branches detail={detail} />
-      {detail.isOpen === false ? (
-        <div className="closed-pr-pill">
-          <ClosedPill state={detail.merged ? 'merged' : 'closed'} large />
-        </div>
-      ) : null}
-      {kind ? (
-        <div className="pr-chip-row">
-          <PrChip kind={kind} />
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** Shown while a PR's detail loads: the list row's own fields, then a muted note. */
-export function PrLoadingHeader({ pr }: { pr: PrSummary }) {
-  return (
-    <div className="pr-header">
-      <div className="pr-title-row">
-        <h1 className="pr-title clamp2" title={pr.title}>
-          {pr.title}
-        </h1>
-      </div>
-      <div className="pr-meta muted ellipsis">
-        {repoLabel(pr.repo)} <span className="row-num">#{pr.number}</span>
-        {'  '}by {pr.author}
-      </div>
-      <div className="placeholder muted">Loading details</div>
     </div>
   );
 }

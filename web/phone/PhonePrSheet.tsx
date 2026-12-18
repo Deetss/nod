@@ -1,9 +1,11 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useContext, useRef, useState } from 'react';
+import { blockers, headerPills, type Blocker } from '../pr-workspace';
+import { OrcaSessionsContext } from '../orca/OrcaContext';
+import { openExternal } from '../links';
 import { latestChecks } from '../../shared/fix-checks';
 import type { PrSummary } from '../../shared/types';
 import { splitPath } from '../FilesTree';
 import { PrBody } from '../Markdown';
-import { MergeStatusBox } from '../MergeStatusBox';
 import { FindingList } from '../FindingList';
 import { PrThreadList } from '../PrThread';
 import type { FindingControls } from '../useFindings';
@@ -11,7 +13,6 @@ import { CancelledIcon, CheckIcon, RingIcon, SkippedIcon, XIcon, formatAge } fro
 import { BYPASS_NOTE, bypassBusyNote } from '../../shared/pr-actions';
 import { approveDisabled } from './action-items';
 import { PhoneBypassConfirm, PhoneBypassError, PhoneBypassPill, type PhoneBypass } from './PhoneBypass';
-import { MoreIcon } from './PhoneIcons';
 import { PhoneSheet } from './PhoneSheet';
 import { SheetTabs, SwipePager, useTabPager } from './SwipePager';
 import type { PhonePr } from './usePhonePr';
@@ -82,36 +83,40 @@ function FileRow(p: {
   );
 }
 
+/** Blocker rows, 52px each, then the description under a Show more fold (r2-spec 4.2). */
 function Overview({ data, onTab, fix }: { data: PhonePr; onTab: (tab: PrTab) => void; fix: FixTaps }) {
   const d = data.detail.data;
+  const [more, setMore] = useState(false);
   if (!d) return <p className="ph-pad ph-muted">{data.detail.error ?? 'Loading…'}</p>;
+  const tap = (b: Blocker) => {
+    if (b.kind === 'conflicts') return fix.onFixConflicts ?? (() => openExternal(`${d.summary.url}/conflicts`));
+    if (b.kind === 'checks-fail') return fix.onFixChecks ?? (() => onTab('checks'));
+    if (b.kind === 'checks-run') return () => onTab('checks');
+    return () => onTab('thread');
+  };
   return (
-    <div className="ph-pad">
-      <div className="ph-status-box">
-        <MergeStatusBox
-          detail={d}
-          fix={undefined}
-          onChecks={fix.onFixChecks ?? (() => onTab('checks'))}
-          onThread={() => onTab('thread')}
-          onConflicts={fix.onFixConflicts}
-        />
-      </div>
-      <p className="ph-meta">
-        <span className="ph-mono">{d.headRef}</span> into <span className="ph-mono">{d.baseRef}</span>
-      </p>
-      <h3 className="ph-section-h">Description</h3>
-      <PrBody body={d.body} bodyHtml={d.bodyHtml} className="ph-pr-md" />
-      <h3 className="ph-section-h">
-        Commits · {d.commitTotal}
-        {d.newCommits > 0 ? ` (${d.newCommits} since your review)` : ''}
-      </h3>
-      {d.commits.map((c) => (
-        <div className="ph-commit" key={c.sha}>
-          <span className="ph-mono ph-muted">{c.sha}</span>
-          <span>{c.message}</span>
-        </div>
+    <>
+      {blockers(d).map((b) => (
+        <button key={b.kind} type="button" className="ph-blocker" onClick={tap(b)}>
+          <span className={`ph-blocker-glyph is-${b.tone}`} aria-hidden="true">
+            {b.glyph}
+          </span>
+          <span className="ph-blocker-label">{b.label}</span>
+          <span className="ph-blocker-go" aria-hidden="true">
+            ›
+          </span>
+        </button>
       ))}
-    </div>
+      <div className="ph-pad">
+        <h3 className="ph-section-h">Description</h3>
+        <div className={`ph-desc${more ? '' : ' is-folded'}`}>
+          <PrBody body={d.body} bodyHtml={d.bodyHtml} className="ph-pr-md" />
+        </div>
+        <button type="button" className="ph-showmore" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+          {more ? 'Show less' : 'Show more'}
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -172,14 +177,16 @@ function Thread({
 }
 
 export function PhonePrSheet(p: PrSheetProps) {
-  const [tab, setTab] = useState<PrTab>('files');
+  const [tab, setTab] = useState<PrTab>('overview');
+  const { available, byPr } = useContext(OrcaSessionsContext);
+  const session = available ? byPr[p.pr.id]?.related[0] : undefined;
   const { pr, data } = p;
   const viewed = data.files.filter((f) => f.viewed).length;
   const total = data.files.length;
   const blocked = approveDisabled({ ownPr: pr.author === p.viewer, writesOff: p.writesOff });
   const tabs: [PrTab, string][] = [
     ['overview', 'Overview'],
-    ['files', total ? `Files ${viewed}/${total}` : 'Files'],
+    ['files', total ? `Files ${total}` : 'Files'],
     ['thread', `Thread ${data.detail.data?.thread?.length ?? 0}`],
     ['checks', 'Checks'],
   ];
@@ -237,13 +244,10 @@ export function PhonePrSheet(p: PrSheetProps) {
           <button
             type="button"
             className={`ph-btn${p.writesOff ? ' is-off' : ''}`}
-            disabled={p.writesOff || bypassBusy}
-            onClick={p.onComment}
+            aria-haspopup="dialog"
+            onClick={p.onMore}
           >
-            Comment
-          </button>
-          <button type="button" className="ph-btn is-narrow is-round" aria-label="More actions" onClick={p.onMore}>
-            <MoreIcon />
+            Review ▾
           </button>
         </>
         )
@@ -252,11 +256,21 @@ export function PhonePrSheet(p: PrSheetProps) {
       <div className="ph-pad" style={{ paddingBottom: 8 }}>
         <h1 className="ph-sheet-h1">{pr.title}</h1>
         <p className="ph-meta">
-          {pr.author} · opened {formatAge(pr.createdAt)}
+          {repoLabel(pr.repo)} #{pr.number} · {pr.author} · {formatAge(pr.createdAt)}
         </p>
-        <div className="ph-pills">
-          {merged ? <span className="ph-pill is-done">Merged</span> : <span className="ph-pill is-open">Open</span>}
-          {pr.isDraft ? <span className="ph-pill">Draft</span> : null}
+        <div className="ph-pills ph-state-pills">
+          {merged ? <span className="ph-pill is-done">Merged</span> : null}
+          {pr.isDraft ? <span className="ws-pill is-muted">○ Draft</span> : null}
+          {headerPills(pr, data.detail.data).map((x) => (
+            <span key={x.key} className={`ws-pill is-${x.tone}`}>
+              <span aria-hidden="true">{x.glyph}</span> {x.label}
+            </span>
+          ))}
+          {session ? (
+            <span className="ws-pill is-orca">
+              <span aria-hidden="true">⟳</span> Orca {session.state}
+            </span>
+          ) : null}
         </div>
         {note && !merged ? <p className="ph-meta ellipsis">{note}</p> : null}
       </div>

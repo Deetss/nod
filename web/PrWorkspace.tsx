@@ -15,7 +15,7 @@ import { PrChip } from './PrChip';
 import { blockers, checkCount, headerPills, openThreads, type Blocker, type PrTab } from './pr-workspace';
 import { repoLabel } from './repo-label';
 import { StatusSummary } from './StatusSummary';
-import { Skeleton, formatAge, KeyCap } from './ui';
+import { Skeleton, formatAge } from './ui';
 import type { CommentControls } from './useFixComments';
 import { RESOLVE_SCOPE, type FixControls, type MenuControls } from './useFixChecks';
 import type { FindingControls } from './useFindings';

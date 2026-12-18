@@ -108,7 +108,7 @@ interface PrBodyProps {
 
 /** A PR description. Falls back to the raw text for a cached detail saved before `bodyHtml` existed. */
 export function PrBody({ body, bodyHtml, className }: PrBodyProps) {
-  const empty = body.trim() === '';
+  const empty = (body ?? '').trim() === '';
   if (empty) return <p className="muted">No description.</p>;
   if (!bodyHtml) return <div className="desc-raw">{body}</div>;
   return <Html html={bodyHtml} className={`idetail-md pr-md${className ? ` ${className}` : ''}`} />;
