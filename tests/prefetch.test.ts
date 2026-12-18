@@ -133,6 +133,29 @@ describe('inbox prefetch', () => {
     expect((await pending).files).toEqual([]);
   });
 
+  it('serves the first Closed page from a 5 minute cache until the lists change', async () => {
+    let clock = Date.parse('2026-11-08T12:00:00Z');
+    const { provider } = setup();
+    (provider as unknown as { now: () => number }).now = () => clock;
+    const client = (provider as unknown as { client: Record<string, unknown> }).client;
+    let reads = 0;
+    client.graphql = async () => {
+      reads += 1;
+      return { search: NO_PAGE };
+    };
+    await provider.closed('prs', 30, undefined);
+    await provider.closed('prs', 30, undefined);
+    expect(reads).toBe(1);
+    await provider.closed('prs', 30, 'cursor');
+    expect(reads).toBe(2);
+    clock += 5 * 60_000;
+    await provider.closed('prs', 30, undefined);
+    expect(reads).toBe(3);
+    (provider as unknown as { rev: number }).rev += 1;
+    await provider.closed('prs', 30, undefined);
+    expect(reads).toBe(4);
+  });
+
   it('skips warming when the budget is low', async () => {
     const { provider, diff } = setup();
     vi.spyOn(provider, 'budget').mockReturnValue({ ...rate, remaining: 100 });

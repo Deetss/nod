@@ -150,6 +150,7 @@ const DEFAULT_BACKOFF_MS = 60_000;
 
 /** Prefetch stops when less than this share of the rate budget is left. */
 const WARM_MIN_BUDGET = 0.2;
+const CLOSED_FIRST_TTL_MS = 5 * 60_000;
 
 /** Follow-up checks after an action, in ms from the action. */
 export const FOLLOW_STEPS_MS = [3_000, 10_000, 30_000, 60_000, 120_000];
@@ -401,6 +402,8 @@ export class GithubProvider implements Provider {
   readonly fixtures = false;
   private readonly cache = new Map<string, { at: Date; value: unknown }>();
   private readonly bases = new Map<string, ReviewBase>();
+  /** First pages of the Closed sections, by kind, window, scope and `rev`. */
+  private readonly closedFirst = new Map<string, { at: number; page: Promise<ClosedPage<ClosedPr> | ClosedPage<ClosedIssue>> }>();
   /** Numeric repo ids by name, for image uploads. A repo's id never changes. */
   private readonly repoIds = new Map<string, number>();
   private state: InboxState = EMPTY_STATE;
@@ -1643,14 +1646,21 @@ export class GithubProvider implements Provider {
     after: string | undefined,
     _state?: StateQuery,
   ): Promise<ClosedPage<ClosedPr> | ClosedPage<ClosedIssue>> {
-    return fetchClosedPage(this.client, this.log, {
-      kind,
-      orgs: this.settings.orgs,
-      includeInvolved: this.settings.includeInvolved,
-      window,
-      after,
-      now: this.now(),
+    const { orgs, includeInvolved } = this.settings;
+    const read = () => fetchClosedPage(this.client, this.log, { kind, orgs, includeInvolved, window, after, now: this.now() });
+    if (after) return read();
+    // The first page is kept for 5 minutes. A sync that changes the lists moves `rev`, which
+    // also catches a tracked item that just closed.
+    const key = JSON.stringify([kind, window, orgs, includeInvolved, this.rev]);
+    const hit = this.closedFirst.get(key);
+    if (hit && this.now() - hit.at < CLOSED_FIRST_TTL_MS) return hit.page;
+    const page = read().catch((e: unknown) => {
+      this.closedFirst.delete(key);
+      throw e;
     });
+    for (const [k, v] of this.closedFirst) if (this.now() - v.at >= CLOSED_FIRST_TTL_MS) this.closedFirst.delete(k);
+    this.closedFirst.set(key, { at: this.now(), page });
+    return page;
   }
 
   repoMeta(repo: string, _state?: StateQuery): Promise<RepoMeta> {
