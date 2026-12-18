@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { DiffFile, DiffLine } from '../shared/types';
 import { splitPath } from './FilesTree';
+import { lineCount } from './diff-eager';
 import { highlight } from './highlight';
 import { fileUrl } from './links';
 import { Chevron, ExtLink } from './ui';
@@ -15,10 +16,17 @@ import { ThreadView, type ThreadHost } from './inline/ThreadView';
 import { threadLabel } from './inline/thread-view-state';
 import type { FileThreads, GroupedThread } from './inline/group-threads';
 
+/** Diff row height (13/22 code), for the placeholder of a body that has not mounted yet. */
+const LINE_PX = 22;
+/** A held body mounts when it comes this close to the view. */
+const HOLD_MARGIN_PX = 800;
+
 interface DiffFileViewProps {
   file: DiffFile;
   index: number;
   open: boolean;
+  /** An open body past the first-paint budget: it mounts its lines once it scrolls near the view. */
+  deferred?: boolean;
   viewed: boolean;
   flash: boolean;
   changed: boolean;
@@ -218,6 +226,28 @@ function DiffFileViewImpl(p: DiffFileViewProps) {
     },
     [file.path, onBodyShown],
   );
+  const [near, setNear] = useState(!p.deferred);
+  const shown = near || !p.deferred;
+  useEffect(() => {
+    if (p.flash) setNear(true);
+  }, [p.flash]);
+  const holdRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNear(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        setNear(true);
+        io.disconnect();
+      },
+      { rootMargin: `${HOLD_MARGIN_PX}px 0px` },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   return (
     <section
       className={`df${p.flash ? ' df-flash' : ''}`}
@@ -270,7 +300,9 @@ function DiffFileViewImpl(p: DiffFileViewProps) {
         </label>
         {p.head ? <FileMenuButton head={p.head} file={file} /> : null}
       </header>
-      {p.open ? (
+      {p.open && !shown ? (
+        <div className="df-hold" ref={holdRef} style={{ height: lineCount(file) * LINE_PX }} aria-busy="true" />
+      ) : p.open ? (
         <div
           className="df-body"
           ref={bodyRef}
