@@ -2,7 +2,8 @@
 import { act, createElement, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Topbar } from '../web/Topbar';
+import { syncedLabel, Topbar } from '../web/Topbar';
+import { parseSyncNotice, syncAction } from '../web/useInbox';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -89,9 +90,9 @@ describe('Topbar sync feedback', () => {
     expect(onRefresh).not.toHaveBeenCalled();
   });
 
-  it('reads Syncing... for a background sync without a spinner or busy button', () => {
+  it('keeps the age for a background sync, with no spinner or busy button', () => {
     const h = render({ refreshing: false, syncing: true });
-    expect(syncText(h)).toBe('Syncing...');
+    expect(syncText(h)).toBe('Synced just now');
     expect(h.querySelector('.btn-refresh .spinner')).toBeNull();
     expect(refreshBtn(h).getAttribute('aria-busy')).toBeNull();
   });
@@ -103,5 +104,26 @@ describe('Topbar sync feedback', () => {
     expect(status(h)).toBe('Syncing');
     render({ refreshing: false, syncing: false });
     expect(status(h)).toBe('Synced');
+  });
+});
+
+describe('syncedLabel', () => {
+  it('reads in whole minutes, to match the 30 s tick', () => {
+    expect(syncedLabel(0, 14_000)).toBe('Synced just now');
+    expect(syncedLabel(0, 3 * 60_000)).toBe('Synced 3m ago');
+  });
+});
+
+describe('sync notices', () => {
+  it('refetches the list only when rev moves', () => {
+    const quiet = parseSyncNotice(JSON.stringify({ prs: 2, issues: 2, rev: 7 }));
+    expect(syncAction(quiet, 7)).toBe('age');
+    expect(syncAction(parseSyncNotice(JSON.stringify({ prs: 2, issues: 2, rev: 8 })), 7)).toBe('refetch');
+    expect(syncAction(parseSyncNotice(JSON.stringify({ prs: 2, issues: 2, rev: 8, syncing: true })), 7)).toBe('none');
+  });
+
+  it('refetches on every end notice from a server without rev', () => {
+    expect(syncAction(parseSyncNotice(JSON.stringify({ prs: 2, issues: 2 })), 7)).toBe('refetch');
+    expect(syncAction(parseSyncNotice('not json'), 7)).toBe('refetch');
   });
 });

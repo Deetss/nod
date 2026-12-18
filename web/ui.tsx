@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import {
   AlertIcon as OcticonAlert,
   CheckCircleIcon,
@@ -291,6 +291,25 @@ export function Legend({ className = 'legend' }: { className?: string }) {
         <span className="badge badge-updated">UPDATED</span>
         <span>changed since you looked</span>
       </span>
+    </div>
+  );
+}
+
+/** A first-open skeleton. It shows only after `SKELETON_DELAY_MS`, so a fast answer never flashes it. */
+export const SKELETON_DELAY_MS = 120;
+
+export function Skeleton({ lines = 6 }: { lines?: number }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), SKELETON_DELAY_MS);
+    return () => clearTimeout(t);
+  }, []);
+  if (!shown) return null;
+  return (
+    <div className="skeleton" aria-hidden="true">
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} className="skeleton-bar" style={{ width: `${90 - ((i * 17) % 45)}%` }} />
+      ))}
     </div>
   );
 }

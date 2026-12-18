@@ -796,7 +796,7 @@ export class GithubProvider implements Provider {
   }
 
   syncState(): SyncEvent {
-    const e: SyncEvent = { prs: this.state.lastSync, issues: this.issueSvc.state.lastSync };
+    const e: SyncEvent = { prs: this.state.lastSync, issues: this.issueSvc.state.lastSync, rev: this.rev };
     return Object.keys(this.syncing).length > 0 ? { ...e, syncing: true } : e;
   }
 

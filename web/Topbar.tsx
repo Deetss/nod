@@ -117,9 +117,12 @@ const Search = forwardRef<HTMLInputElement, SearchProps>(function Search({ items
   );
 });
 
-function syncedLabel(syncedAt: number, now: number): string {
+/** The top bar re-renders on this tick only, so the age reads in whole minutes. */
+const AGE_TICK_MS = 30_000;
+
+export function syncedLabel(syncedAt: number, now: number): string {
   const s = Math.max(0, Math.round((now - syncedAt) / 1000));
-  return s < 60 ? `Synced ${s}s ago` : `Synced ${Math.round(s / 60)}m ago`;
+  return s < 60 ? 'Synced just now' : `Synced ${Math.round(s / 60)}m ago`;
 }
 
 function ApiBudget({ rate, now }: { rate: RateInfo; now: number }) {
@@ -281,8 +284,6 @@ interface TopbarProps {
   refreshDisabled: boolean;
   /** A user refresh is running: Refresh shows its spinner. */
   refreshing: boolean;
-  /** The server is syncing, for any reason: the age text reads Syncing... */
-  syncing: boolean;
   theme: Theme;
   searchRef: React.Ref<HTMLInputElement>;
   narrow: boolean;
@@ -308,7 +309,8 @@ interface TopbarProps {
 export function Topbar(p: TopbarProps) {
   const [now, setNow] = useState(Date.now());
   const pairCount = usePairedCount(p.pairOpen);
-  const syncing = p.refreshing || p.syncing;
+  // Background polls never show motion. Only a refresh the user asked for does.
+  const syncing = p.refreshing;
   const [syncNote, setSyncNote] = useState('');
   const wasRefreshing = useRef(false);
 
@@ -319,7 +321,7 @@ export function Topbar(p: TopbarProps) {
     wasRefreshing.current = p.refreshing;
   }, [p.refreshing]);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => setNow(Date.now()), AGE_TICK_MS);
     return () => clearInterval(t);
   }, []);
 

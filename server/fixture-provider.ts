@@ -181,7 +181,7 @@ export class FixtureProvider implements Provider {
   }
 
   syncState(): SyncEvent {
-    return { prs: 0, issues: 0 };
+    return { prs: 0, issues: 0, rev: 1 };
   }
 
   connection(state?: StateQuery): Connection {

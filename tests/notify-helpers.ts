@@ -86,11 +86,11 @@ export class FakeProvider {
   }
 
   async poll(): Promise<PollResult> {
-    this.emit({ prs: this.polls, issues: this.polls, syncing: true });
+    this.emit({ prs: this.polls, issues: this.polls, rev: this.polls, syncing: true });
     const next = this.queue.shift();
     if (next) this.current = next;
     this.polls += 1;
-    this.emit({ prs: this.polls, issues: this.polls });
+    this.emit({ prs: this.polls, issues: this.polls, rev: this.polls });
     return { changed: next !== undefined };
   }
 

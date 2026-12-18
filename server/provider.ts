@@ -48,6 +48,8 @@ export type SyncMode = 'none' | 'delta' | 'full';
 export interface SyncEvent {
   prs: number;
   issues: number;
+  /** The saved lists' revision. It moves only when a sync changed them, so clients refetch only then. */
+  rev: number;
   /** True from the moment a sync starts until it ends. Absent otherwise. */
   syncing?: true;
 }
