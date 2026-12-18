@@ -1174,7 +1174,15 @@ export class GithubProvider implements Provider {
   async diff(ref: PrRef, mode: DiffMode): Promise<DiffData> {
     return this.cached(`diff:${ref.repo}#${ref.number}:${mode}`, async () => {
       const key = `${ref.repo}#${ref.number}`;
-      const known = this.bases.get(key) ?? (await this.loadDetail(ref, { quick: true }).then(() => this.bases.get(key)));
+      const head = this.listed(ref)?.headSha;
+      const readBase = () => this.loadDetail(ref, { quick: true }).then(() => this.bases.get(key));
+      // A cold `all` diff knows its head from the list, so the files request need not wait on the detail query.
+      if (mode === 'all' && head && !this.bases.has(key)) {
+        const [known, files] = await Promise.all([readBase(), this.filesAt(ref, head)]);
+        const range = known?.sha ? `${known.sha.slice(0, 7)}..${known.head.slice(0, 7)}` : '';
+        return { mode, range, baseGone: false, files: toDiffFiles(files), commitsInRange: 0 };
+      }
+      const known = this.bases.get(key) ?? (await readBase());
       const range = known?.sha ? `${known.sha.slice(0, 7)}..${known.head.slice(0, 7)}` : '';
       if (mode === 'since' && known?.sha && !known.gone) {
         const cmp = await this.compareFiles(ref, known.sha, known.head);
@@ -1182,14 +1190,15 @@ export class GithubProvider implements Provider {
           return { mode, range, baseGone: false, files: toDiffFiles(cmp), commitsInRange: 0 };
         }
       }
-      const files = await this.patch<RestFile[]>(
-        ref,
-        `files:${known?.head ?? 'unknown'}`,
-        `/repos/${ref.repo}/pulls/${ref.number}/files?per_page=100`,
-      );
+      const files = await this.filesAt(ref, known?.head ?? 'unknown');
       const baseGone = mode === 'since' && (known?.gone ?? false);
       return { mode: 'all' as const, range, baseGone, files: toDiffFiles(files), commitsInRange: 0 };
     });
+  }
+
+  /** The PR's changed files at `head`, cached under that head. */
+  private filesAt(ref: PrRef, head: string): Promise<RestFile[]> {
+    return this.patch<RestFile[]>(ref, `files:${head}`, `/repos/${ref.repo}/pulls/${ref.number}/files?per_page=100`);
   }
 
   private fail(e: unknown): ActionResult {

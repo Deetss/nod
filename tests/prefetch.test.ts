@@ -103,6 +103,36 @@ describe('inbox prefetch', () => {
     expect(detail.mock.calls.map((c) => c[0].number).sort()).toEqual([1, 2]);
   });
 
+  it('starts a cold diff files request before the detail query answers', async () => {
+    const { provider, diff } = setup();
+    await provider.poll('full');
+    await provider.whenWarm();
+    diff.mockRestore();
+    const order: string[] = [];
+    let answer: () => void = () => {};
+    vi.spyOn(provider as unknown as { loadDetail: () => Promise<void> }, 'loadDetail').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          order.push('detail start');
+          answer = () => {
+            order.push('detail end');
+            resolve();
+          };
+        }),
+    );
+    const client = (provider as unknown as { client: Record<string, unknown> }).client;
+    client.restConditional = async (path: string) => {
+      order.push(path.endsWith('/pulls/42/files?per_page=100') ? 'files start' : path);
+      return { body: [] };
+    };
+    const pending = provider.diff({ repo: 'acme-web', number: 42 }, 'all');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(order).toContain('files start');
+    expect(order).not.toContain('detail end');
+    answer();
+    expect((await pending).files).toEqual([]);
+  });
+
   it('skips warming when the budget is low', async () => {
     const { provider, diff } = setup();
     vi.spyOn(provider, 'budget').mockReturnValue({ ...rate, remaining: 100 });
