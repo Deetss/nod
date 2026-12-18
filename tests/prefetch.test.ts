@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GithubClient } from '../server/github-client';
 import { GithubProvider } from '../server/github-provider';
 import { IssueCache } from '../server/issue-cache';
+import type { IssueService as IssueSvc } from '../server/issue-service';
 import { ISSUE_INBOX_QUERY, MENTION_QUERY } from '../server/issue-queries';
 import { PrCache } from '../server/pr-cache';
 import { INBOX_QUERY, TEAMS_QUERY } from '../server/queries';
@@ -71,6 +72,88 @@ describe('inbox prefetch', () => {
     await provider.poll('full');
     await provider.whenWarm();
     expect(diff).toHaveBeenCalledTimes(1);
+  });
+
+  it('then reads detail for the assigned and untriaged open issues', async () => {
+    const { provider } = setup();
+    const svc = (provider as unknown as { issueSvc: IssueSvc }).issueSvc;
+    const issue = (id: string, over: object) => ({
+      id,
+      repo: 'acme-web',
+      number: Number(id),
+      state: 'open',
+      labels: [],
+      assignees: [],
+      updatedAt: '2026-11-08T10:00:00Z',
+      ...over,
+    });
+    const listed = {
+      '1': issue('1', { assignees: ['me'], labels: [{ name: 'bug' }] }),
+      '2': issue('2', {}),
+      '3': issue('3', { assignees: ['someone'], labels: [{ name: 'bug' }] }),
+      '4': issue('4', { state: 'closed', assignees: ['me'] }),
+    };
+    vi.spyOn(svc, 'warmRefs').mockImplementation(function (this: IssueSvc, viewer: string) {
+      const real = Object.getPrototypeOf(svc).warmRefs as IssueSvc['warmRefs'];
+      return real.call({ state: { issues: listed } } as unknown as IssueSvc, viewer);
+    });
+    const detail = vi.spyOn(svc, 'detail').mockResolvedValue({} as never);
+    await provider.poll('full');
+    await provider.whenWarm();
+    expect(detail.mock.calls.map((c) => c[0].number).sort()).toEqual([1, 2]);
+  });
+
+  it('starts a cold diff files request before the detail query answers', async () => {
+    const { provider, diff } = setup();
+    await provider.poll('full');
+    await provider.whenWarm();
+    diff.mockRestore();
+    const order: string[] = [];
+    let answer: () => void = () => {};
+    vi.spyOn(provider as unknown as { loadDetail: () => Promise<void> }, 'loadDetail').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          order.push('detail start');
+          answer = () => {
+            order.push('detail end');
+            resolve();
+          };
+        }),
+    );
+    const client = (provider as unknown as { client: Record<string, unknown> }).client;
+    client.restConditional = async (path: string) => {
+      order.push(path.endsWith('/pulls/42/files?per_page=100') ? 'files start' : path);
+      return { body: [] };
+    };
+    const pending = provider.diff({ repo: 'acme-web', number: 42 }, 'all');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(order).toContain('files start');
+    expect(order).not.toContain('detail end');
+    answer();
+    expect((await pending).files).toEqual([]);
+  });
+
+  it('serves the first Closed page from a 5 minute cache until the lists change', async () => {
+    let clock = Date.parse('2026-11-08T12:00:00Z');
+    const { provider } = setup();
+    (provider as unknown as { now: () => number }).now = () => clock;
+    const client = (provider as unknown as { client: Record<string, unknown> }).client;
+    let reads = 0;
+    client.graphql = async () => {
+      reads += 1;
+      return { search: NO_PAGE };
+    };
+    await provider.closed('prs', 30, undefined);
+    await provider.closed('prs', 30, undefined);
+    expect(reads).toBe(1);
+    await provider.closed('prs', 30, 'cursor');
+    expect(reads).toBe(2);
+    clock += 5 * 60_000;
+    await provider.closed('prs', 30, undefined);
+    expect(reads).toBe(3);
+    (provider as unknown as { rev: number }).rev += 1;
+    await provider.closed('prs', 30, undefined);
+    expect(reads).toBe(4);
   });
 
   it('skips warming when the budget is low', async () => {

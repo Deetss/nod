@@ -9,6 +9,7 @@ import { api } from '../api';
 import { DispatchDialog, type BotPick } from '../issues/IssueDialogs';
 import { repoLabel } from '../repo-label';
 import { useRemote } from '../useRemote';
+import { useRevisit } from '../hooks';
 import type { ToastInput } from '../toasts';
 import { prefillFactsOf } from './facts';
 import { OrcaSection, type SendOutcome, type SentNote } from './OrcaSection';
@@ -104,21 +105,18 @@ export function useOrca(o: Options): OrcaController {
   const hostsRemote = useRemote(active ? 'orca-hosts' : null, () => api.orcaHosts());
   const reloadHosts = hostsRemote.reload;
 
+  const both = useCallback(() => {
+    reload();
+    reloadHosts();
+  }, [reload, reloadHosts]);
   useEffect(() => {
     if (!active) return;
-    const both = () => {
-      reload();
-      reloadHosts();
-    };
     const tick = setInterval(() => {
       if (document.visibilityState === 'visible') both();
     }, SESSIONS_POLL_MS);
-    window.addEventListener('focus', both);
-    return () => {
-      clearInterval(tick);
-      window.removeEventListener('focus', both);
-    };
-  }, [active, reload, reloadHosts]);
+    return () => clearInterval(tick);
+  }, [active, both]);
+  useRevisit(both, active);
 
   // A sync or Refresh moves the lists, so the sessions are read again with them.
   const first = useRef(true);

@@ -52,6 +52,9 @@ import { CLOSED_TTL_MS } from './inbox-state';
 import type { IssueSeenMark, PrRef } from './provider';
 import type { SeenStore } from './seen';
 import { hasBotLabel } from '../shared/bot';
+import { inIssueSection } from '../shared/issue-sections';
+
+const NO_MENTIONS: ReadonlySet<string> = new Set();
 import { repoName, repoOwner } from '../shared/repo-name';
 
 interface Page<N> {
@@ -269,6 +272,18 @@ export class IssueService {
 
   private listed(ref: PrRef): IssueSummary | undefined {
     return Object.values(this.state.issues).find((i) => i.repo === ref.repo && i.number === ref.number);
+  }
+
+  /**
+   * The open issues worth a background detail read: the viewer's assigned ones and the untriaged
+   * ones (no labels, no assignees), newest first.
+   */
+  warmRefs(viewer: string): PrRef[] {
+    return Object.values(this.state.issues)
+      .filter((i) => i.state === 'open')
+      .filter((i) => inIssueSection(i, 'assigned', viewer, NO_MENTIONS) || inIssueSection(i, 'untriaged', viewer, NO_MENTIONS))
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+      .map((i) => ({ repo: i.repo, number: i.number }));
   }
 
   /** Detail from the cache while the issue's updatedAt has not moved, one query otherwise. */

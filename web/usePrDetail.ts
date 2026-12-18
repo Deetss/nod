@@ -3,6 +3,9 @@ import type { PrDetail, PrSummary } from '../shared/types';
 import { api } from './api';
 import { useRemote, type Remote } from './useRemote';
 
+/** Detail and diff requests wait this long after the selection moves, so j/k travel sends none. */
+export const TRAVEL_DELAY_MS = 80;
+
 /**
  * A PR's detail in two steps, so switching PRs does not wait on GitHub. The quick answer is
  * the server's cache. When its checks and merge state are cached, a second request fetches
@@ -11,7 +14,9 @@ import { useRemote, type Remote } from './useRemote';
 export function usePrDetail(pr: PrSummary | undefined): Remote<PrDetail> {
   const repo = pr?.repo ?? '';
   const number = pr?.number ?? 0;
-  const quick = useRemote(pr ? `detail:${pr.id}` : null, () => api.detail(repo, number, true));
+  const quick = useRemote(pr ? `detail:${pr.id}` : null, () => api.detail(repo, number, true), {
+    delayMs: TRAVEL_DELAY_MS,
+  });
   const q = quick.data;
   const cached = q?.checksCached === true && q.summary.id === pr?.id;
   const live = useRemote(cached ? `detail-live:${q.summary.id}@${q.summary.updatedAt}` : null, () =>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cloneElement, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   mergeMethodLabel,
   type DiffMode,
@@ -49,7 +49,7 @@ import { initialView, saveView, scrollRowIntoView, type ListView } from './list-
 import { ReviewPane } from './ReviewPane';
 import { Topbar, type SearchItem } from './Topbar';
 import { STATE_PARAM, api } from './api';
-import { useHotkeys, useLayout, useTheme } from './hooks';
+import { parkedProps, useHotkeys, useLayout, useTheme } from './hooks';
 import { isLive } from './ci';
 import { LinkRouterContext, isKnownRepo, openExternal, resolveItemLink, type ItemLink } from './links';
 
@@ -72,7 +72,7 @@ import { useNotifications, useNotifySettings } from './useNotifications';
 import { usePaneWidths } from './usePaneWidths';
 import { useOrcaInfo } from './orca/useOrcaInfo';
 import { useRemote } from './useRemote';
-import { usePrDetail } from './usePrDetail';
+import { TRAVEL_DELAY_MS, usePrDetail } from './usePrDetail';
 import {
   ViewedWriter,
   applyOverride,
@@ -90,6 +90,7 @@ import { useFixComments } from './useFixComments';
 import { useFindingFocus } from './finding-focus';
 import { useFindings, type FindingControls } from './useFindings';
 import { EmptyPane } from './Logo';
+import { Skeleton } from './ui';
 
 interface QueuedView {
   prId: string;
@@ -102,6 +103,10 @@ export function App() {
   const [density, setDensity] = useDensity();
   useAltHeld();
   const [listView, setListView] = useState<ListView>(() => initialView(window.location.search));
+  // A view mounts on its first visit and then stays mounted, parked while another view shows.
+  const visitedRef = useRef(new Set<ListView>());
+  visitedRef.current.add(listView);
+  const visited = visitedRef.current;
   const layout = useLayout(listView === 'issues' ? 1100 : 1400);
   const narrow = layout !== 'three';
   const phone = usePhone();
@@ -256,8 +261,10 @@ export function App() {
     everyPr.find((p) => p.id === effectiveId) ?? closed.state.items.find((p) => p.id === effectiveId);
 
   const detail = usePrDetail(selected);
-  const diff = useRemote(selected ? `diff:${selected.id}:${mode}` : null, () =>
-    api.diff(selected?.repo ?? '', selected?.number ?? 0, mode),
+  const diff = useRemote(
+    selected ? `diff:${selected.id}:${mode}` : null,
+    () => api.diff(selected?.repo ?? '', selected?.number ?? 0, mode),
+    { delayMs: TRAVEL_DELAY_MS },
   );
 
   // A paused sync (no token, or no `repo`) turns actions off too.
@@ -788,7 +795,7 @@ export function App() {
     );
     return screenPeople(dialogPr.author, dialogPr.requested ?? [], dialogPr.assignees ?? [], commenters);
   }, [dialogPr, d]);
-  const diffList = (
+  const liveDiffList = (
     <DiffList
       pr={selected}
       {...(fileHead ? { head: fileHead } : {})}
@@ -817,6 +824,16 @@ export function App() {
         : {})}
     />
   );
+  // While the next PR loads, the last diff and body stay, dimmed and inert, in the same
+  // place in the tree. React then reuses their nodes, and nothing remounts until data arrives.
+  const lastDiff = useRef<ReactElement<{ stale?: boolean }> | null>(null);
+  const lastBody = useRef<ReactElement | null>(null);
+  const loadingNext = !!selected && !diff.data && !diff.error;
+  if (diff.data) lastDiff.current = liveDiffList;
+  const diffList =
+    loadingNext && lastDiff.current ? cloneElement(lastDiff.current, { stale: true }) : liveDiffList;
+  const liveBody = bodyProps ? <DetailBody {...bodyProps} /> : null;
+  if (liveBody) lastBody.current = liveBody;
 
   const phoneTab: PhoneTab = phoneActivity ? 'activity' : listView;
   const setPhoneTab = (t: PhoneTab) => {
@@ -879,7 +896,6 @@ export function App() {
         rate={inbox.data?.rate}
         refreshDisabled={limited}
         refreshing={inbox.refreshing}
-        syncing={inbox.syncing}
         theme={theme}
         searchRef={searchRef}
         narrow={narrow}
@@ -906,10 +922,11 @@ export function App() {
         }}
       />
       {localMode.down ? <HubDownBanner retrying={localMode.retrying} onRetry={localMode.retry} /> : null}
-      {listView === 'activity' ? (
+      {visited.has('activity') ? (
         <ActivityView
           activity={activity}
-          active={!help && !pairing && !settingsShown}
+          active={!help && !pairing && !settingsShown && listView === 'activity'}
+          parked={listView !== 'activity'}
           onOpen={(item) => openTarget({ kind: item.kind, repo: item.repo, number: item.number })}
           onHelp={() => setHelp(true)}
           onRefresh={refresh}
@@ -917,14 +934,16 @@ export function App() {
           onGoIssues={goIssues}
           onGoActivity={goActivity}
         />
-      ) : listView === 'issues' ? (
+      ) : null}
+      {visited.has('issues') ? (
         <IssuesView
           state={issues}
           layout={layout}
           seenLocal={issueSeen}
           onSeen={markIssueSeen}
           target={issueTarget}
-          active={!help && !pairing && !settingsShown}
+          active={!help && !pairing && !settingsShown && listView === 'issues'}
+          parked={listView !== 'issues'}
           onPair={() => setPairing(true)}
           onSetupBot={() => {
             setSettingsSection('bot');
@@ -940,8 +959,10 @@ export function App() {
           onOrcaHints={setOrcaHints}
           onFooterKeys={setFooterKeys}
         />
-      ) : (
+      ) : null}
+      {visited.has('prs') ? (
       <main
+        {...parkedProps(listView !== 'prs')}
         className="panes"
         data-view={view}
         ref={panesRef}
@@ -1001,19 +1022,23 @@ export function App() {
             <section className="pane detail-pane" aria-label="PR detail">
               <div className="pane-h pane-h-bare">PR DETAIL + FILES</div>
               <div className="scroll">
-                {d && bodyProps ? (
-                  <>
-                    <PrHeader detail={d} />
-                    <DetailBody {...bodyProps} />
-                  </>
-                ) : detail.error || !selected ? (
+                {detail.error || !selected ? (
                   detail.error ? (
                     <div className="placeholder muted">{detail.error}</div>
                   ) : (
                     <EmptyPane title="Select a PR." hint="j k to move · Enter to open" />
                   )
                 ) : (
-                  <PrLoadingHeader pr={selected} />
+                  <>
+                    {d && liveBody ? <PrHeader detail={d} /> : <PrLoadingHeader pr={selected} />}
+                    <div
+                      className={`detail-body-slot${liveBody ? '' : ' is-stale'}`}
+                      inert={!liveBody || undefined}
+                      aria-busy={!liveBody || undefined}
+                    >
+                      {liveBody ?? lastBody.current ?? <Skeleton />}
+                    </div>
+                  </>
                 )}
               </div>
               {d ? (
@@ -1051,7 +1076,7 @@ export function App() {
           />
         )}
       </main>
-      )}
+      ) : null}
       <Footer
         narrow={narrow}
         view={listView}

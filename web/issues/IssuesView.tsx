@@ -13,7 +13,7 @@ import { repoInOrca, type OrcaDispatchRequest } from '../../shared/orca';
 import type { ProjectStatus } from '../../shared/project-status';
 import { STATE_PARAM, api } from '../api';
 import { tokenBlocks } from '../Banner';
-import type { Layout } from '../hooks';
+import { parkedProps, type Layout } from '../hooks';
 import { PaneHandle } from '../PaneHandle';
 import { usePaneWidths } from '../usePaneWidths';
 import { useOrcaInfo } from '../orca/useOrcaInfo';
@@ -76,6 +76,8 @@ interface IssuesViewProps {
   target: IssueTarget | undefined;
   /** False while the PR view is showing, so nothing here reacts to keys. */
   active: boolean;
+  /** Another view shows: this one stays mounted, out of sight, with its scroll and filters. */
+  parked?: boolean;
   searchRef: React.RefObject<HTMLInputElement | null>;
   onOpenPr: (repo: string, number: number) => void;
   onHelp: () => void;
@@ -1085,6 +1087,7 @@ export function IssuesView(p: IssuesViewProps) {
   return (
     <>
       <main
+        {...parkedProps(p.parked)}
         className="panes issues-panes"
         data-view={showDetail ? 'detail' : 'list'}
         ref={panesRef}

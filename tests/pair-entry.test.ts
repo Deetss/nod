@@ -59,7 +59,6 @@ function topbar(onPairPhone = () => {}) {
     rate: undefined,
     refreshDisabled: false,
     refreshing: false,
-    syncing: false,
     theme: 'dark',
     searchRef: { current: null },
     narrow: false,

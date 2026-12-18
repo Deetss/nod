@@ -150,6 +150,7 @@ const DEFAULT_BACKOFF_MS = 60_000;
 
 /** Prefetch stops when less than this share of the rate budget is left. */
 const WARM_MIN_BUDGET = 0.2;
+const CLOSED_FIRST_TTL_MS = 5 * 60_000;
 
 /** Follow-up checks after an action, in ms from the action. */
 export const FOLLOW_STEPS_MS = [3_000, 10_000, 30_000, 60_000, 120_000];
@@ -401,6 +402,8 @@ export class GithubProvider implements Provider {
   readonly fixtures = false;
   private readonly cache = new Map<string, { at: Date; value: unknown }>();
   private readonly bases = new Map<string, ReviewBase>();
+  /** First pages of the Closed sections, by kind, window, scope and `rev`. */
+  private readonly closedFirst = new Map<string, { at: number; page: Promise<ClosedPage<ClosedPr> | ClosedPage<ClosedIssue>> }>();
   /** Numeric repo ids by name, for image uploads. A repo's id never changes. */
   private readonly repoIds = new Map<string, number>();
   private state: InboxState = EMPTY_STATE;
@@ -796,7 +799,7 @@ export class GithubProvider implements Provider {
   }
 
   syncState(): SyncEvent {
-    const e: SyncEvent = { prs: this.state.lastSync, issues: this.issueSvc.state.lastSync };
+    const e: SyncEvent = { prs: this.state.lastSync, issues: this.issueSvc.state.lastSync, rev: this.rev };
     return Object.keys(this.syncing).length > 0 ? { ...e, syncing: true } : e;
   }
 
@@ -855,15 +858,26 @@ export class GithubProvider implements Provider {
   private warm(): void {
     if (this.warming) return;
     this.warmedOnce = true;
+    const canSpend = () => {
+      if (this.now() < this.backoffUntil) return false;
+      const rate = this.budget();
+      return !rate || rate.remaining >= rate.limit * WARM_MIN_BUDGET;
+    };
     this.warming = (async () => {
       for (const pr of Object.values(this.state.prs)) {
-        if (this.now() < this.backoffUntil) return;
-        const rate = this.budget();
-        if (rate && rate.remaining < rate.limit * WARM_MIN_BUDGET) return;
+        if (!canSpend()) return;
         try {
           await this.diff({ repo: pr.repo, number: pr.number }, 'all');
         } catch (e) {
           this.log(`[warm] ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : 'failed'}`);
+        }
+      }
+      for (const ref of this.issueSvc.warmRefs(this.state.viewer)) {
+        if (!canSpend()) return;
+        try {
+          await this.issueSvc.detail(ref, () => undefined);
+        } catch (e) {
+          this.log(`[warm] issue ${ref.repo}#${ref.number}: ${e instanceof Error ? e.message : 'failed'}`);
         }
       }
     })().finally(() => {
@@ -1163,7 +1177,15 @@ export class GithubProvider implements Provider {
   async diff(ref: PrRef, mode: DiffMode): Promise<DiffData> {
     return this.cached(`diff:${ref.repo}#${ref.number}:${mode}`, async () => {
       const key = `${ref.repo}#${ref.number}`;
-      const known = this.bases.get(key) ?? (await this.loadDetail(ref, { quick: true }).then(() => this.bases.get(key)));
+      const head = this.listed(ref)?.headSha;
+      const readBase = () => this.loadDetail(ref, { quick: true }).then(() => this.bases.get(key));
+      // A cold `all` diff knows its head from the list, so the files request need not wait on the detail query.
+      if (mode === 'all' && head && !this.bases.has(key)) {
+        const [known, files] = await Promise.all([readBase(), this.filesAt(ref, head)]);
+        const range = known?.sha ? `${known.sha.slice(0, 7)}..${known.head.slice(0, 7)}` : '';
+        return { mode, range, baseGone: false, files: toDiffFiles(files), commitsInRange: 0 };
+      }
+      const known = this.bases.get(key) ?? (await readBase());
       const range = known?.sha ? `${known.sha.slice(0, 7)}..${known.head.slice(0, 7)}` : '';
       if (mode === 'since' && known?.sha && !known.gone) {
         const cmp = await this.compareFiles(ref, known.sha, known.head);
@@ -1171,14 +1193,15 @@ export class GithubProvider implements Provider {
           return { mode, range, baseGone: false, files: toDiffFiles(cmp), commitsInRange: 0 };
         }
       }
-      const files = await this.patch<RestFile[]>(
-        ref,
-        `files:${known?.head ?? 'unknown'}`,
-        `/repos/${ref.repo}/pulls/${ref.number}/files?per_page=100`,
-      );
+      const files = await this.filesAt(ref, known?.head ?? 'unknown');
       const baseGone = mode === 'since' && (known?.gone ?? false);
       return { mode: 'all' as const, range, baseGone, files: toDiffFiles(files), commitsInRange: 0 };
     });
+  }
+
+  /** The PR's changed files at `head`, cached under that head. */
+  private filesAt(ref: PrRef, head: string): Promise<RestFile[]> {
+    return this.patch<RestFile[]>(ref, `files:${head}`, `/repos/${ref.repo}/pulls/${ref.number}/files?per_page=100`);
   }
 
   private fail(e: unknown): ActionResult {
@@ -1623,14 +1646,21 @@ export class GithubProvider implements Provider {
     after: string | undefined,
     _state?: StateQuery,
   ): Promise<ClosedPage<ClosedPr> | ClosedPage<ClosedIssue>> {
-    return fetchClosedPage(this.client, this.log, {
-      kind,
-      orgs: this.settings.orgs,
-      includeInvolved: this.settings.includeInvolved,
-      window,
-      after,
-      now: this.now(),
+    const { orgs, includeInvolved } = this.settings;
+    const read = () => fetchClosedPage(this.client, this.log, { kind, orgs, includeInvolved, window, after, now: this.now() });
+    if (after) return read();
+    // The first page is kept for 5 minutes. A sync that changes the lists moves `rev`, which
+    // also catches a tracked item that just closed.
+    const key = JSON.stringify([kind, window, orgs, includeInvolved, this.rev]);
+    const hit = this.closedFirst.get(key);
+    if (hit && this.now() - hit.at < CLOSED_FIRST_TTL_MS) return hit.page;
+    const page = read().catch((e: unknown) => {
+      this.closedFirst.delete(key);
+      throw e;
     });
+    for (const [k, v] of this.closedFirst) if (this.now() - v.at >= CLOSED_FIRST_TTL_MS) this.closedFirst.delete(k);
+    this.closedFirst.set(key, { at: this.now(), page });
+    return page;
   }
 
   repoMeta(repo: string, _state?: StateQuery): Promise<RepoMeta> {

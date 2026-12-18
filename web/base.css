@@ -58,6 +58,23 @@ button {
   grid-template-columns: 560px 440px minmax(0, 1fr);
 }
 
+/*
+ * A visited view while another shows. It keeps its box in the panes row, so scroll positions
+ * survive, but it leaves the flow and skips paint.
+ */
+.app {
+  position: relative;
+}
+.panes[data-parked] {
+  position: absolute;
+  inset: 0;
+  grid-row: -3 / -2;
+  grid-column: 1;
+  visibility: hidden;
+  content-visibility: hidden;
+  pointer-events: none;
+}
+
 /* Drag handle: 1px line, 8px hit area centred on it. */
 .pane-handle {
   position: relative;

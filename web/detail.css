@@ -590,3 +590,54 @@ button.tree-dir:hover {
   background: var(--bgColor-danger-muted);
   border-color: var(--borderColor-danger-emphasis);
 }
+
+/* The previous PR's body or diff while the selected one loads (r2-spec section 5). */
+.detail-body-slot.is-stale,
+.diff-scroll.is-stale {
+  position: relative;
+  pointer-events: none;
+}
+.detail-body-slot.is-stale > *,
+.diff-scroll.is-stale > * {
+  opacity: 0.4;
+}
+.detail-body-slot.is-stale::before,
+.diff-scroll.is-stale::before {
+  content: '';
+  position: sticky;
+  top: 0;
+  display: block;
+  height: 2px;
+  z-index: 2;
+  background: linear-gradient(90deg, var(--bgColor-accent-emphasis) 40%, var(--borderColor-muted) 40%);
+  background-size: 250% 100%;
+  animation: load-line 1.2s linear infinite;
+}
+@keyframes load-line {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail-body-slot.is-stale::before,
+  .diff-scroll.is-stale::before {
+    animation: none;
+  }
+}
+
+/* First open: bars in the final layout, shown after 120 ms. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.skeleton-bar {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--bgColor-neutral-muted);
+}

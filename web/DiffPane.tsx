@@ -13,7 +13,8 @@ import type { FileThreads } from './inline/group-threads';
 import type { MentionCandidate } from './mentions/mention-logic';
 import type { FileHead } from './file-actions';
 import { sortByOrder } from './tree-state';
-import { Btn, Chevron, KeyCap } from './ui';
+import { Btn, Chevron, KeyCap, Skeleton } from './ui';
+import { eagerPaths } from './diff-eager';
 import { revealFirstWord } from './word-scroll';
 
 export interface ScrollRequest {
@@ -109,6 +110,8 @@ interface DiffPaneProps {
   inline?: InlineCommentHost;
   /** The PR's threads and drafts, grouped by file. Absent until the detail loads. */
   threads?: FileThreads[];
+  /** The diff belongs to the previous PR while the selected one loads: dimmed and inert. */
+  stale?: boolean;
 }
 
 /** What the composer needs from its host: the PR, the mention people and teams, and a refetch after a post. */
@@ -378,9 +381,11 @@ export function DiffList(p: DiffPaneProps) {
   if (p.error && !p.diff) {
     content = <div className="diff-empty muted">Could not load the diff: {p.error}</div>;
   } else if (!p.diff) {
-    content = <div className="diff-empty muted">{p.pr ? 'Loading diff...' : 'Select a PR to see its diff.'}</div>;
+    content = p.pr ? <Skeleton lines={10} /> : <div className="diff-empty muted">Select a PR to see its diff.</div>;
   } else {
     const changedPaths = new Set(p.files.filter((f) => f.changedSinceReview).map((f) => f.path));
+    const sorted = sortByOrder(p.diff.files, p.files);
+    const eager = eagerPaths(sorted, isOpen);
     content = (
       <>
         {p.diff.baseGone ? (
@@ -393,12 +398,13 @@ export function DiffList(p: DiffPaneProps) {
             {p.mode === 'since' ? 'No changes since your review.' : 'No files changed.'}
           </div>
         ) : null}
-        {sortByOrder(p.diff.files, p.files).map((f, i) => (
+        {sorted.map((f, i) => (
           <DiffFileView
             key={f.path}
             file={f}
             index={i}
             open={isOpen(f.path)}
+            deferred={!eager.has(f.path)}
             viewed={viewedOf(f.path)}
             flash={flash === f.path}
             changed={p.mode === 'all' && changedPaths.has(f.path)}
@@ -416,7 +422,11 @@ export function DiffList(p: DiffPaneProps) {
   }
 
   return (
-    <div className={`scroll diff-scroll${p.wrap ? ' diff-wrap' : ''}`} ref={setRefs}
+    <div
+      className={`scroll diff-scroll${p.wrap ? ' diff-wrap' : ''}${p.stale ? ' is-stale' : ''}`}
+      ref={setRefs}
+      inert={p.stale || undefined}
+      aria-busy={p.stale || undefined}
       onScroll={track}
       onWheel={releaseLock}
       onTouchMove={releaseLock}
