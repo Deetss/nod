@@ -421,7 +421,96 @@ html[data-density] .row.row-2line .dot {
 .ws-pill.is-muted {
   color: var(--fgColor-muted);
 }
+/* While the detail loads: a 2px accent line runs along the tab bar's bottom edge (r2-spec 5). */
+/* The bar is 40% wide and moves between the two ends, so part of it always shows. */
+.ws-tabs.is-loading::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 40%;
+  height: 2px;
+  z-index: 1;
+  background: var(--bgColor-accent-emphasis);
+  animation: ws-load 1.2s ease-in-out infinite alternate;
+}
+@keyframes ws-load {
+  from {
+    left: 0;
+  }
+  to {
+    left: 60%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-tabs.is-loading::after {
+    animation: none;
+  }
+}
+/* The tab bar owns the one progress line, and the active underline stays above it. */
+.ws-tab.is-active::after {
+  z-index: 2;
+}
+.ws-diff .diff-scroll.is-stale::before {
+  display: none;
+}
+/* A primary button that is off keeps its fill at reduced opacity, never a dashed outline. */
+.ws-actions .btn-primary:disabled {
+  border-style: solid;
+  background: var(--button-primary-bgColor-rest);
+  color: var(--fgColor-onEmphasis);
+  opacity: 0.5;
+}
+.chip-changed {
+  gap: 4px;
+}
+/* First-open skeleton in the Overview shape */
+.ov-skeleton .sk-bar {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--bgColor-neutral-muted);
+}
+.ov-skeleton .sk-label {
+  width: 120px;
+  margin-bottom: 14px;
+}
+.ov-skeleton .sk-gap {
+  margin-top: 28px;
+}
+.ov-skeleton .sk-row {
+  height: 41px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--borderColor-hairline);
+}
+.ov-skeleton .sk-row .sk-bar {
+  flex: none;
+}
+.ov-skeleton .sk-btn {
+  width: 120px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 6px;
+  background: var(--bgColor-neutral-muted);
+}
+.ov-skeleton .sk-line {
+  margin-bottom: 12px;
+}
+.ov-skeleton .sk-rail-sec {
+  height: 64px;
+}
+.ov-skeleton .sk-rail-sec .sk-label {
+  width: 72px;
+  margin-bottom: 10px;
+}
+.ov-skeleton .sk-value {
+  width: 160px;
+  height: 14px;
+}
 .ws-tabs {
+  position: relative;
   flex: none;
   display: flex;
   gap: 4px;
