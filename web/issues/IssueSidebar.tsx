@@ -9,6 +9,8 @@ import { Dropdown } from './Dropdown';
 import { assignMe } from './issue-utils';
 import { Avatar, Card, LabelChip, PrIcon, StatusChip } from './parts';
 import { repoLabel } from '../repo-label';
+import { useIssueSessions } from '../orca/OrcaContext';
+import { MenuButton, MenuItem } from '../MenuButton';
 
 interface CardsProps {
   detail: IssueDetail;
@@ -199,103 +201,93 @@ function EditLink({ disabled, onClick, children = 'Edit' }: EditLinkProps) {
   );
 }
 
-interface EmptyLineProps {
-  text: string;
-  action: string;
-  disabled: boolean;
-  onClick: () => void;
-}
-
-function EmptyLine({ text, action, disabled, onClick }: EmptyLineProps) {
+/** One rail section: a 12px uppercase label, an optional Edit link, then the value (r2-spec 3.4). */
+function RailSection({ title, edit, children }: { title: string; edit?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="icard icard-empty">
-      <div className="icard-empty-line">
-        <span>{text}</span>
-        <span aria-hidden="true">·</span>
-        <EditLink disabled={disabled} onClick={onClick}>
-          {action}
-        </EditLink>
-      </div>
+    <section className="rail-sec">
+      <h2 className="rail-h">
+        {title}
+        {edit ? <span className="rail-edit">{edit}</span> : null}
+      </h2>
+      <div className="rail-v">{children}</div>
     </section>
   );
 }
 
-/** Comfortable sidebar: borderless sections, empty ones collapsed to a single line. */
+const STATUS_GLYPH = (status: string): string =>
+  status === statusOption('inProgress') ? '◐' : status === statusOption('done') ? '✓' : '○';
+
+/** Layout A property rail: Status, Assignees, Labels, Milestone, Linked PR and Orca. No duplicate buttons. */
 function FlatCards(p: CardsProps) {
   const d = p.detail;
-  const me = assignMe(d.assignees, p.viewer);
+  const sessions = useIssueSessions(d.summary.id);
+  const s = p.status;
+  const current = d.summary.status ?? statusOption('backlog');
   return (
     <>
-      <StatusCard {...p} />
-      <Card title="Assignees" hint={<EditLink disabled={p.disabled} onClick={p.onAssign} />}>
-        {d.assignees.length === 0 ? <span className="muted">No one assigned</span> : null}
-        {d.assignees.map((a) => (
-          <div className="person-row" key={a.login}>
-            <Avatar login={a.login} url={a.avatarUrl} size={20} />
-            <span>{a.login}</span>
-          </div>
-        ))}
-        <div className="assign-actions">
-          <Btn keyHint="A" disabled={p.disabled || !me.enabled} onClick={p.onAssignMe}>
-            {me.label}
-          </Btn>
-          <Btn keyHint="a" disabled={p.disabled} onClick={p.onAssign}>
-            Choose…
-          </Btn>
-        </div>
-      </Card>
-      <Card title="Labels" hint={<EditLink disabled={p.disabled} onClick={p.onLabels} />}>
-        <div className="chip-row">
-          {d.summary.labels.length === 0 ? <span className="muted">No labels</span> : null}
-          {d.summary.labels.map((l) => (
-            <LabelChip key={l.name} label={l} />
-          ))}
-        </div>
-      </Card>
-      {d.milestone ? (
-        <Card title="Milestone" hint={<EditLink disabled={p.disabled} onClick={p.onMilestone} />}>
-          {d.milestone}
-        </Card>
-      ) : (
-        <EmptyLine text="No milestone" action="Set" disabled={p.disabled} onClick={p.onMilestone} />
-      )}
-      {d.linkedPrs.length === 0 ? (
-        <EmptyLine text="No linked PRs" action="Link" disabled={p.disabled} onClick={p.onOpenGithub} />
-      ) : (
-        <Card title="Linked PRs" count={d.linkedPrs.length}>
-          {d.linkedPrs.map((pr) => (
-            <button
-              type="button"
-              className="pr-link"
-              key={`${pr.repo}#${pr.number}`}
-              onClick={() => p.onOpenPr(pr.repo, pr.number)}
-            >
-              <span className="pr-link-l1">
-                <PrIcon />
-                <strong>
-                  {repoLabel(pr.repo)} #{pr.number}
-                </strong>
-                {pr.isDraft ? <span className="draft-pill">draft</span> : null}
-              </span>
-              <span className="mono muted small">{pr.headRef}</span>
-              <span className="muted small">Closes #{d.summary.number} when merged</span>
-            </button>
-          ))}
-        </Card>
-      )}
-      <Card title="Participants">
-        <div className="people-wrap people-stack">
-          <span className="avatar-stack">
-            {d.participants.map((a) => (
-              <Avatar key={a.login} login={a.login} url={a.avatarUrl} size={20} />
+      {s?.enabled ? (
+        <RailSection title="Status">
+          <span className={`rail-status${current === statusOption('inProgress') ? ' is-progress' : ''}`}>
+            <span aria-hidden="true">{STATUS_GLYPH(current)}</span>
+            <Dropdown
+              label={current}
+              shortLabel={current}
+              narrow={false}
+              active={false}
+              value={current}
+              options={projectStatuses().map((o) => ({ value: o, label: o }))}
+              onChange={(v) => isProjectStatus(v, projectStatuses()) && s.onSet(v)}
+            />
+          </span>
+        </RailSection>
+      ) : null}
+      <RailSection title="Assignees" edit={<EditLink disabled={p.disabled} onClick={p.onAssign} />}>
+        {d.assignees.length === 0 ? <span className="muted">No one assigned</span> : d.assignees.map((a) => (a.login === p.viewer ? 'you' : a.login)).join(', ')}
+      </RailSection>
+      <RailSection title="Labels" edit={<EditLink disabled={p.disabled} onClick={p.onLabels} />}>
+        {d.summary.labels.length === 0 ? (
+          <span className="muted">No labels</span>
+        ) : (
+          <span className="chip-row">
+            {d.summary.labels.map((l) => (
+              <LabelChip key={l.name} label={l} />
             ))}
           </span>
-          <span>{d.participants.map((a) => a.login).join(', ')}</span>
-        </div>
-      </Card>
-      <Card title="Repo" hint={<EditLink onClick={p.onOpenGithub}>Open on GitHub</EditLink>}>
-        {repoLabel(d.summary.repo)}
-      </Card>
+        )}
+      </RailSection>
+      <RailSection title="Milestone">
+        {d.milestone ?? <span className="muted">No milestone</span>}
+        <span className="muted"> · </span>
+        <EditLink disabled={p.disabled} onClick={p.onMilestone}>
+          {d.milestone ? 'Change' : 'Set'}
+        </EditLink>
+      </RailSection>
+      <RailSection title="Linked PR">
+        {d.linkedPrs.length === 0 ? (
+          <span className="muted">No linked PR</span>
+        ) : (
+          d.linkedPrs.map((pr) => (
+            <button type="button" className="link-btn rail-pr" key={`${pr.repo}#${pr.number}`} onClick={() => p.onOpenPr(pr.repo, pr.number)}>
+              {repoLabel(pr.repo)} #{pr.number}
+              {pr.isDraft ? ' · draft' : ''}
+            </button>
+          ))
+        )}
+      </RailSection>
+      <RailSection title="Orca">
+        {sessions.length === 0 ? (
+          <span className="muted">No session</span>
+        ) : (
+          sessions.map((x) => (
+            <div key={x.id}>
+              <span className="rail-orca" aria-hidden="true">
+                ⟳
+              </span>{' '}
+              {x.name} · {x.state}
+            </div>
+          ))
+        )}
+      </RailSection>
     </>
   );
 }
@@ -354,41 +346,69 @@ function DispatchButton(p: ActionsProps) {
   );
 }
 
+/**
+ * Layout A: the rail ends with one `Dispatch ▾` menu (Orca and the bot). Title, close and move
+ * live in the `···` menu beside the title, so they are not repeated here (r2-spec 3.4).
+ */
+function DispatchMenu(p: ActionsProps) {
+  const b = bot();
+  const handTo = b.enabled ? p.bot : undefined;
+  const setup = !b.enabled ? p.onSetupBot : undefined;
+  const reason = p.dispatch?.reason;
+  const live = p.dispatch?.live;
+  const held = handTo?.held;
+  const any = p.dispatch || handTo || setup;
+  return (
+    <div className="rail-dispatch">
+      {any ? (
+        <MenuButton label="Dispatch ▾" className="rail-dispatch-btn" title="Dispatch with Orca (D) or hand to the bot (L)">
+          {(close) => (
+            <>
+              {p.dispatch ? (
+                <MenuItem
+                  keyHint="D"
+                  disabled={p.disabled || p.closed || !!reason || p.dispatch.pending}
+                  title={reason}
+                  onClick={() => (close(), p.dispatch?.onClick())}
+                >
+                  Dispatch with Orca
+                </MenuItem>
+              ) : null}
+              {handTo ? (
+                <MenuItem
+                  keyHint={held ? undefined : 'L'}
+                  disabled={p.disabled || p.closed || held}
+                  title={held ? botHeld(b) : undefined}
+                  describedBy={held ? 'bot-held' : undefined}
+                  onClick={() => (close(), handTo.onClick())}
+                >
+                  {held ? `With ${b.name}` : `Hand to ${b.name}`}
+                </MenuItem>
+              ) : null}
+              {setup ? (
+                <MenuItem keyHint="L" onClick={() => (close(), setup())}>
+                  Set up bot
+                </MenuItem>
+              ) : null}
+            </>
+          )}
+        </MenuButton>
+      ) : null}
+      {live === undefined ? null : <p className="muted small rail-note">{`A live Orca session already works on #${live}.`}</p>}
+      {held ? (
+        <p id="bot-held" className="muted small rail-note">
+          {botHeld(b)}
+        </p>
+      ) : null}
+      {setup ? <p className="muted small rail-note">Bot is off. Opens Settings, Bot pane.</p> : null}
+      <p className="muted small rail-note">Edit title, close and move live in ··· beside the title.</p>
+    </div>
+  );
+}
+
 /** Pinned panel at the bottom of the sidebar. */
 export function ActionsPanel(p: ActionsProps) {
-  if (useDensityValue() === 'comfortable') {
-    return (
-      <div className="actions-panel">
-        <div className="actions-grid">
-          <div className="actions-row">
-            {p.closed ? (
-              <Btn keyHint="o" disabled={p.disabled} onClick={p.onReopen}>
-                Reopen
-              </Btn>
-            ) : (
-              <>
-                <Btn primary={p.emphasis?.close} keyHint="x" disabled={p.disabled} onClick={() => p.onClose('COMPLETED')}>
-                  Close as completed
-                </Btn>
-                <Btn primary={p.emphasis?.notPlanned} keyHint="X" disabled={p.disabled} onClick={() => p.onClose('NOT_PLANNED')}>
-                  Not planned
-                </Btn>
-              </>
-            )}
-          </div>
-          <div className="actions-row">
-            <Btn keyHint="e" disabled={p.disabled} onClick={p.onEditTitle}>
-              Edit title
-            </Btn>
-            <Btn keyHint="n" disabled={p.disabled} onClick={p.onNew}>
-              + New issue
-            </Btn>
-          </div>
-          <DispatchButton {...p} />
-        </div>
-      </div>
-    );
-  }
+  if (useDensityValue() === 'comfortable') return <DispatchMenu {...p} />;
   return (
     <div className="actions-panel">
       <div className="actions-label">ACTIONS</div>

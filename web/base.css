@@ -49,7 +49,7 @@ button {
   height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 48px minmax(0, 1fr) 28px;
+  grid-template-rows: 44px minmax(0, 1fr);
 }
 
 .panes {
@@ -68,7 +68,7 @@ button {
 .panes[data-parked] {
   position: absolute;
   inset: 0;
-  grid-row: -3 / -2;
+  grid-row: -2 / -1;
   grid-column: 1;
   visibility: hidden;
   content-visibility: hidden;

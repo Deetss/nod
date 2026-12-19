@@ -178,9 +178,9 @@ describe('phone bar with Merge (bypass)', () => {
     );
   const bar = (el: HTMLElement) => [...el.querySelectorAll('.ph-actionbar button')].map((b) => b.textContent);
 
-  it('puts the pill in the Approve slot and keeps Comment and More', () => {
+  it('puts the pill in the Approve slot and keeps Review', () => {
     const el = sheet(bypass());
-    expect(bar(el)).toEqual(['Merge (bypass)', 'Comment', '']);
+    expect(bar(el)).toEqual(['Merge (bypass)', 'Review ▾']);
     expect(el.textContent).toContain("Your PR: you can't approve it, but you may skip review");
   });
 
@@ -197,10 +197,9 @@ describe('phone bar with Merge (bypass)', () => {
     expect(b.merge).toHaveBeenCalled();
   });
 
-  it('disables Comment while busy and leaves More open', () => {
+  it('leaves Review open while busy', () => {
     const el = sheet(bypass({ phase: 'busy' }));
-    expect(byText(el, 'Comment')?.disabled).toBe(true);
-    expect(el.querySelector<HTMLButtonElement>('[aria-label="More actions"]')?.disabled).toBe(false);
+    expect(byText(el, 'Review')?.disabled).toBe(false);
     expect(el.querySelector('.ph-btn.is-bypass')?.getAttribute('aria-busy')).toBe('true');
   });
 

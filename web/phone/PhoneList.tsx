@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { IssueSummary } from '../../shared/issue-types';
 import type { PrSummary, SeenState } from '../../shared/types';
 import { repoLabel } from '../repo-label';
-import { issueGlyph, issueSentence, prGlyph, prSentence, StatusGlyph } from '../status-glyphs';
+import { issueSentence, prSentence } from '../status-glyphs';
 import { ageWords, formatAge } from '../ui';
+import { rowStatus } from '../PrRow';
+import { issueStatus } from '../issues/IssueRow';
 import { ChevronIcon } from './PhoneIcons';
-import { ListRow } from './ListRow';
+import { TwoLineRow } from './ListRow';
 import { usePullToRefresh } from './PullDisc';
 import { squeezeAll } from './row-squeeze';
 
@@ -46,22 +48,12 @@ export function issueRowLabel(issue: IssueSummary, showStatus: boolean, now = Da
 }
 
 export function PrRow({ pr, onOpen }: { pr: PrSummary; onOpen: (pr: PrSummary) => void }) {
-  const kind = prGlyph(pr);
   return (
-    <ListRow
+    <TwoLineRow
       title={pr.title}
       unread={pr.seen !== 'seen'}
-      seen={pr.seen}
-      time={formatAge(pr.updatedAt)}
-      glyph={<StatusGlyph kind={kind} />}
-      glyphClass={`is-${kind}`}
-      sentence={prSentence(pr)}
-      repo={pr.repo}
-      number={pr.number}
-      author={pr.author}
-      files={pr.changedFiles}
-      diff={{ add: pr.additions, del: pr.deletions }}
-      comments={pr.commentCount}
+      state={rowStatus(pr)}
+      meta={`${repoLabel(pr.repo)} #${pr.number} · ${pr.author} · ${formatAge(pr.updatedAt)}`}
       label={prRowLabel(pr)}
       onClick={() => onOpen(pr)}
     />
@@ -78,21 +70,13 @@ export function IssueRow({
   showStatus?: boolean;
   onOpen: (i: IssueSummary) => void;
 }) {
-  const kind = issueGlyph(issue.status);
+  const label = issue.labels[0]?.name;
   return (
-    <ListRow
+    <TwoLineRow
       title={issue.title}
       unread={issue.seen !== 'seen'}
-      seen={issue.seen}
-      time={formatAge(issue.updatedAt)}
-      glyph={<StatusGlyph kind={kind} />}
-      glyphClass={`is-${kind}`}
-      sentence={showStatus ? issueSentence(issue) : undefined}
-      labels={issue.labels}
-      repo={issue.repo}
-      number={issue.number}
-      author={issue.author}
-      comments={issue.commentCount}
+      state={issueStatus(issue, showStatus)}
+      meta={`${repoLabel(issue.repo)} #${issue.number}${label ? ` · ${label}` : ''} · ${formatAge(issue.updatedAt)}`}
       label={issueRowLabel(issue, showStatus)}
       onClick={() => onOpen(issue)}
     />

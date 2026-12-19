@@ -104,11 +104,10 @@ describe('phone ··· menu status block', () => {
     ['failed', 'danger', 'Sync failed'],
     ['limited', 'danger', 'Rate limited'],
     ['unreachable', 'danger', 'Cached 14:02 · actions off'],
-  ])('puts the %s dot on ··· and names it in the label and the block', (problem, tone, title) => {
+  ])('marks the %s state on the health button and names it in the label and the block', (problem, tone, title) => {
     mount({ menu: false, sync: { problem, title } });
-    const dot = more()?.querySelector('.ph-sync-dot');
-    expect(dot?.getAttribute('data-tone')).toBe(tone);
-    expect(dot?.getAttribute('aria-hidden')).toBe('true');
+    expect(more()?.getAttribute('data-tone')).toBe(tone);
+    expect(more()?.querySelector('.ph-health')?.textContent).toBe(tone === 'danger' ? '✕' : '!');
     expect(more()?.getAttribute('aria-label')).toBe('More, sync problem');
     act(() => root?.unmount());
     mount({ sync: { problem, title } });
@@ -116,10 +115,10 @@ describe('phone ··· menu status block', () => {
     expect(block()?.querySelector('.ph-menu-status-title')?.textContent).toBe(title);
   });
 
-  it('shows no dot and a plain label when healthy', () => {
+  it('shows a check and a plain label when healthy', () => {
     mount({ menu: false });
-    expect(more()?.querySelector('.ph-sync-dot')).toBeNull();
-    expect(more()?.getAttribute('aria-label')).toBe('More');
+    expect(more()?.querySelector('.ph-health')?.textContent).toBe('✓');
+    expect(more()?.getAttribute('aria-label')).toBe('More, all good');
     expect(more()?.getAttribute('aria-expanded')).toBe('false');
   });
 

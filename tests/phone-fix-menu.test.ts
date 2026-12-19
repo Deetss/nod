@@ -260,7 +260,7 @@ async function openOverview(): Promise<HTMLElement> {
 describe('phone fix sheet from the PR Overview', () => {
   it('the conflicts row opens the sheet; Orca confirms, names the agent, dispatches, then shows Done', async () => {
     const el = await openOverview();
-    act(() => button(el, 'This branch has conflicts').click());
+    act(() => button(el, 'Conflicts with').click());
     const sheet = el.querySelector('[role="dialog"][aria-label="Resolve conflicts"]');
     expect(sheet).not.toBeNull();
     expect(button(sheet!, 'Ask Bot').disabled).toBe(true);
@@ -296,7 +296,7 @@ describe('phone fix sheet from the PR Overview', () => {
   it('a failing-checks row opens the checks sheet, whose Orca row sends the checks prompt', async () => {
     mock.detail = detailOf({ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: FAILING } as Partial<PrDetail>);
     const el = await openOverview();
-    act(() => el.querySelector<HTMLButtonElement>('.msb-row-checks')?.click());
+    act(() => button(el, 'check fails').click());
     const sheet = el.querySelector('[role="dialog"][aria-label="Fix failing checks"]');
     expect(sheet).not.toBeNull();
     act(() => button(sheet!, 'Dispatch with Orca').click());
@@ -310,7 +310,7 @@ describe('phone fix sheet from the PR Overview', () => {
   it('a failed dispatch re-arms the confirm and says why', async () => {
     mock.fail = new Error('Orca is not available');
     const el = await openOverview();
-    act(() => button(el, 'This branch has conflicts').click());
+    act(() => button(el, 'Conflicts with').click());
     act(() => button(el, 'Dispatch with Orca').click());
     await act(async () => new Promise((r) => setTimeout(r, 650)));
     await act(async () => button(el, 'Dispatch').click());
@@ -323,14 +323,14 @@ describe('phone fix sheet from the PR Overview', () => {
   it('with Orca unavailable the conflicts sheet offers no Orca row', async () => {
     mock.orca = { available: false, agents: [] };
     const el = await openOverview();
-    act(() => button(el, 'This branch has conflicts').click());
+    act(() => button(el, 'Conflicts with').click());
     const sheet = el.querySelector('[role="dialog"][aria-label="Resolve conflicts"]')!;
     expect([...sheet.querySelectorAll('.ph-arow-title')].map((t) => t.textContent)).toEqual(['Ask Bot', 'Copy for agent', 'Resolve on GitHub']);
   });
 
   it('the More sheet lists Fix conflicts… and opens the same sheet', async () => {
     const el = await openOverview();
-    act(() => el.querySelector<HTMLButtonElement>('.ph-actionbar [aria-label="More actions"]')!.click());
+    act(() => button(el.querySelector('.ph-actionbar')!, 'Review').click());
     act(() => button(el, 'Fix conflicts…').click());
     expect(el.querySelector('[role="dialog"][aria-label="Resolve conflicts"]')).not.toBeNull();
   });

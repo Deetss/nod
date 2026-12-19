@@ -42,12 +42,12 @@ describe('fitWidths', () => {
 describe('reset and parse', () => {
   it('resets to spec widths', () => {
     expect(resetWidths('three')).toEqual([400, 480]);
-    expect(resetWidths('two')).toEqual([300]);
+    expect(resetWidths('two')).toEqual([340]);
   });
 
-  it('sizes Issues detail so the sidebar is 340 at 1920', () => {
-    // 1920 - 2 handles - list 420 - sidebar 340
-    expect(resetWidths('issues', 1920)).toEqual([420, 1158]);
+  it('sizes Issues detail so the rail is 320 at 1920', () => {
+    // 1920 - 2 handles - list 340 - rail 320
+    expect(resetWidths('issues', 1920)).toEqual([340, 1258]);
   });
 
   it('drops missing, malformed or wrong-length storage', () => {

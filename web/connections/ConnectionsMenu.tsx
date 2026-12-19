@@ -26,7 +26,7 @@ function withMore(rows: ConnRow[], hidden: ConnRow[], more: boolean): (ConnRow |
   return [...rows.slice(0, last + 1), ...(more ? hidden : ['more' as const]), ...rows.slice(last + 1)];
 }
 
-function ConnectionsPopover({ view, onClose, onPair, onGithub }: PopoverProps) {
+export function ConnectionsPopover({ view, onClose, onPair, onGithub }: PopoverProps) {
   const [renaming, setRenaming] = useState<string>();
   const [more, setMore] = useState(false);
   const trap = useFocusTrap(() => (renaming ? setRenaming(undefined) : onClose()));

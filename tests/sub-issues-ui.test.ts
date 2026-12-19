@@ -157,12 +157,19 @@ describe('sub-issues card', () => {
     expect(el.querySelector('.icard-hint')?.textContent).toContain('reorder');
   });
 
-  it('keeps the card with both buttons when there are no sub-issues', () => {
-    const { el } = card({ rows: [] });
-    expect(el.querySelector('.sub-done')?.textContent).toBe('none');
-    expect(el.textContent).toContain('No sub-issues yet. Break this issue into smaller ones, in this repo or another.');
-    expect([...el.querySelectorAll('.sub-foot .btn')].map((b) => b.textContent)).toEqual(['Create sub-issueN', 'Add existingE']);
-    expect(el.querySelector('.icard-hint')).toBeNull();
+  it('collapses to one row with Create and Add existing when there are no sub-issues (issue #8)', () => {
+    const { el, props } = card({ rows: [] });
+    expect(el.querySelector('.sub-card')).toBeNull();
+    expect(el.textContent).not.toContain('none');
+    expect(el.textContent).not.toContain('Up to 100');
+    expect(el.textContent).not.toContain('of 100');
+    const acts = [...el.querySelectorAll<HTMLButtonElement>('.sub-empty-row button')];
+    expect(acts.map((b) => b.getAttribute('aria-keyshortcuts'))).toEqual(['N', 'E']);
+    expect(el.querySelector('.sub-empty-row')?.textContent).toContain('No sub-issues');
+    act(() => acts[0]?.click());
+    act(() => acts[1]?.click());
+    expect(props.onCreate).toHaveBeenCalled();
+    expect(props.onAdd).toHaveBeenCalled();
   });
 
   it('turns both buttons off at the GitHub limit', () => {

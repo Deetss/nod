@@ -8,9 +8,9 @@ export const HANDLE_W = 1;
 /** Spec widths of every pane left of the last (the last pane takes the rest). */
 export const SPEC_WIDTHS: Record<PaneLayout, readonly number[]> = {
   three: [400, 480],
-  two: [300],
-  issues: [420, 960],
-  'issues-two': [300],
+  two: [340],
+  issues: [340, 998],
+  'issues-two': [340],
 };
 
 /** Minimum width of each fixed pane. */
@@ -67,7 +67,7 @@ export function fitWidths(layout: PaneLayout, widths: readonly number[], total: 
 }
 
 /** Width the Issues sidebar takes by default; the detail pane gets what is left. */
-export const ISSUES_SIDEBAR_W = 340;
+export const ISSUES_SIDEBAR_W = 320;
 
 /** Largest stored width taken as sane; anything above is a stale or corrupt value. */
 export const MAX_STORED_WIDTH = 4000;

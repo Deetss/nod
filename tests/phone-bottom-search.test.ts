@@ -99,26 +99,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('bottom bar', () => {
-  it('replaces the chip row and the header search button on PRs', () => {
+/** Layout A: Filter sits in the ··· menu. Opens the menu and returns the Filter item. */
+function filterItem(): HTMLButtonElement | undefined {
+  if (!q('.ph-menu')) click(q('.ph-more'));
+  return [...host.querySelectorAll<HTMLButtonElement>('.ph-menu [role="menuitem"]')].find((b) => b.textContent?.startsWith('Filter'));
+}
+
+describe('title bar search (Layout A)', () => {
+  it('puts a round search button in the title bar on PRs, with no floating pill', () => {
     mount();
     expect(q('.ph-chips')).toBeNull();
-    expect(q('.ph-appbar [aria-label="Search"]')).toBeNull();
-    expect(q('.ph-pill')?.textContent).toBe('Search pull requests');
-    expect(q('.ph-filterbtn')?.getAttribute('aria-label')).toBe('Filters');
-    expect(q('.ph-filter-badge')).toBeNull();
+    expect(q('.ph-searchbtn')?.getAttribute('aria-label')).toBe('Search pull requests');
+    expect(q('.ph-pill')).toBeNull();
+    expect(filterItem()?.textContent).toBe('Filter');
   });
 
   it('is absent on Activity, which keeps its chips', () => {
     mount('activity');
-    expect(q('.ph-bottombar')).toBeNull();
+    expect(q('.ph-searchbtn')).toBeNull();
   });
 });
 
 describe('filter sheet', () => {
   it('applies ticks at once, badges the button and forces ticked sections open', () => {
     mount();
-    click(q('.ph-filterbtn'));
+    click(filterItem());
     expect(q('.ph-sheet')?.getAttribute('aria-label')).toBe('Filter pull requests');
     click(checkbox('Needs me'));
     click(checkbox('Mine'));
@@ -129,13 +134,12 @@ describe('filter sheet', () => {
 
     click(q('.ph-actionbar .is-primary'));
     expect(q('.ph-sheet')).toBeNull();
-    expect(q('.ph-filterbtn')?.getAttribute('aria-label')).toBe('Filters, 2 on');
-    expect(q('.ph-filter-badge')?.textContent).toBe('2');
+    expect(filterItem()?.textContent).toBe('Filter (2 on)');
   });
 
   it('clears every tick and keeps the sheet open', () => {
     mount();
-    click(q('.ph-filterbtn'));
+    click(filterItem());
     click(checkbox('Org'));
     click(q('.ph-filter-clear'));
     expect(q('.ph-sheet')).not.toBeNull();
@@ -156,9 +160,8 @@ describe('search', () => {
 
   it('shows a flat, de-duplicated result list and Cancel restores the list', () => {
     mount();
-    click(q('.ph-pill'));
+    click(q('.ph-searchbtn'));
     expect(q('.phone')?.classList.contains('is-searching')).toBe(true);
-    expect(q('.ph-bottombar')).toBeNull();
     type('webhook');
     expect(q('.ph-results-line')?.textContent).toBe('2 results for “webhook”');
     expect(host.querySelectorAll('.ph-list.is-results .ph-section').length).toBe(0);
@@ -167,15 +170,15 @@ describe('search', () => {
     click([...host.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
     expect(q('.phone')?.classList.contains('is-searching')).toBe(false);
     expect(q('.ph-results-line')).toBeNull();
-    expect(q('.ph-pill')).not.toBeNull();
+    expect(q('.ph-searchbtn')).not.toBeNull();
   });
 
   it('offers Clear filters when the ticked filters hide every match', () => {
     mount();
-    click(q('.ph-filterbtn'));
+    click(filterItem());
     click(checkbox('Org'));
     click(q('.ph-actionbar .is-primary'));
-    click(q('.ph-pill'));
+    click(q('.ph-searchbtn'));
     type('swagger');
     expect(q('.ph-results-line')?.textContent).toBe('No results for “swagger” · Org');
     expect(q('.ph-empty-body')?.textContent).toBe('1 filter is on.');

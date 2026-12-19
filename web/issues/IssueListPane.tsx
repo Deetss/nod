@@ -1,14 +1,63 @@
-import type { ReactNode, Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { IssueSectionKey, IssueSummary } from '../../shared/issue-types';
 import { isProjectStatus } from '../../shared/project-status';
 import { projectOff } from '../../shared/connection';
 import { ListBanner, QuietNote, tokenBlocks } from '../Banner';
 import { orgLogin, projectStatuses } from '../org-settings';
-import { Btn, CheckIcon, Chevron, KeyCap, Legend } from '../ui';
+import { Btn, CheckIcon, Chevron, KeyCap } from '../ui';
 import { Dropdown } from './Dropdown';
 import { IssueRow } from './IssueRow';
 import { SORT_LABELS, type IssueFilter, type IssueSectionView, type IssueSortKey } from './issue-filter';
 import type { IssuesState } from './useIssues';
+
+/** Filters that narrow the list. Sort does not count. */
+export function activeFilters(f: IssueFilter): number {
+  return [f.repo, f.label, f.status].filter((v) => v !== '').length;
+}
+
+/** One `Filters N ▾` button beside the filter field. The repo, label, status and sort menus sit in its popover. */
+function FiltersButton({ count, children }: { count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!root.current?.contains(t)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || root.current?.querySelector('.dd-menu')) return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', outside);
+    document.addEventListener('keydown', esc, true);
+    return () => {
+      document.removeEventListener('mousedown', outside);
+      document.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  return (
+    <div className="filters-menu" ref={root}>
+      <button
+        type="button"
+        className={`btn filters-btn${count > 0 ? ' is-active' : ''}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        Filters
+        {count > 0 ? <span className="filters-count">{count}</span> : null}
+        <span aria-hidden="true">▾</span>
+      </button>
+      {open ? (
+        <div className="filters-pop filter-row" role="dialog" aria-label="Filters">
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 interface IssueListPaneProps {
   state: IssuesState;
@@ -230,28 +279,7 @@ export function IssueListPane(p: IssueListPaneProps) {
           />
           <KeyCap>f</KeyCap>
         </label>
-      </div>
-      {bulk ? (
-        <div className="bulk-bar" role="toolbar" aria-label="Bulk actions">
-          <strong>{p.checked.size} selected</strong>
-          <Btn keyHint="l" onClick={() => p.onBulk('labels')}>
-            Labels
-          </Btn>
-          <Btn keyHint="a" onClick={() => p.onBulk('assign')}>
-            Assign
-          </Btn>
-          <Btn keyHint="A" onClick={() => p.onBulk('assignMe')}>
-            Assign me
-          </Btn>
-          <Btn keyHint="x" onClick={() => p.onBulk('close')}>
-            Close
-          </Btn>
-          <Btn keyHint="Esc" onClick={p.onClear}>
-            Clear
-          </Btn>
-        </div>
-      ) : (
-        <div className="filter-row">
+        <FiltersButton count={activeFilters(f)}>
           <Dropdown
             label={`Repo: ${f.repo || 'all'}`}
             shortLabel="Repo"
@@ -293,13 +321,32 @@ export function IssueListPane(p: IssueListPaneProps) {
             options={(Object.keys(SORT_LABELS) as IssueSortKey[]).map((s) => ({ value: s, label: SORT_LABELS[s] }))}
             onChange={(sort) => p.onFilters({ ...f, sort: (sort as IssueSortKey | undefined) ?? 'updated' })}
           />
+        </FiltersButton>
+      </div>
+      {bulk ? (
+        <div className="bulk-bar" role="toolbar" aria-label="Bulk actions">
+          <strong>{p.checked.size} selected</strong>
+          <Btn keyHint="l" onClick={() => p.onBulk('labels')}>
+            Labels
+          </Btn>
+          <Btn keyHint="a" onClick={() => p.onBulk('assign')}>
+            Assign
+          </Btn>
+          <Btn keyHint="A" onClick={() => p.onBulk('assignMe')}>
+            Assign me
+          </Btn>
+          <Btn keyHint="x" onClick={() => p.onBulk('close')}>
+            Close
+          </Btn>
+          <Btn keyHint="Esc" onClick={p.onClear}>
+            Clear
+          </Btn>
         </div>
-      )}
+      ) : null}
       <div className="scroll inbox-list" role="listbox" tabIndex={0} ref={p.listRef}>
         {body}
         {data && !data.syncing && data.connection?.state !== 'none' ? p.closed : null}
       </div>
-      <Legend />
     </aside>
   );
 }

@@ -1,17 +1,15 @@
-import { forwardRef, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { GearIcon } from '@primer/octicons-react';
-import { ConnectionsMenu } from './connections/ConnectionsMenu';
+import type { ConnectionsView } from './connections/useConnections';
+import { StatusMenu, type Theme } from './StatusMenu';
 import type { RateInfo } from '../shared/types';
 import type { NotifySettings } from '../shared/notify-rules';
-import { formatReset } from './inbox-utils';
-import { clockFormatLabel, nextClockFormat, useClockFormat } from './time-format';
 import type { Density } from './density';
 import { api } from './api';
 import { NotifyMenu } from './NotifyMenu';
 import type { OrcaMenu } from './orca/useOrca';
-import { orgLogin } from './org-settings';
 import type { ListView } from './list-view';
-import { Btn, KeyCap, formatNum } from './ui';
+import { KeyCap } from './ui';
 import { Logo } from './Logo';
 import { mergeHits, missText, planSearch, type SearchItem } from './search-logic';
 import { useNumberLookup } from './useNumberLookup';
@@ -19,7 +17,7 @@ import { repoLabel } from './repo-label';
 
 export type { SearchItem } from './search-logic';
 
-export type Theme = 'dark' | 'light';
+export type { Theme } from './StatusMenu';
 
 interface SearchProps {
   narrow: boolean;
@@ -117,36 +115,7 @@ const Search = forwardRef<HTMLInputElement, SearchProps>(function Search({ items
   );
 });
 
-/** The top bar re-renders on this tick only, so the age reads in whole minutes. */
-const AGE_TICK_MS = 30_000;
-
-export function syncedLabel(syncedAt: number, now: number): string {
-  const s = Math.max(0, Math.round((now - syncedAt) / 1000));
-  return s < 60 ? 'Synced just now' : `Synced ${Math.round(s / 60)}m ago`;
-}
-
-function ApiBudget({ rate, now }: { rate: RateInfo; now: number }) {
-  const [clock, cycleClock] = useClockFormat();
-  const reset = formatReset(rate.resetAt, now, clock);
-  const clockHint = `Time: ${clockFormatLabel(clock)}. Click for ${clockFormatLabel(nextClockFormat(clock))}`;
-  const title =
-    `GitHub GraphQL limit: ${formatNum(rate.limit)} points per hour. Resets at ${reset.at}. ` +
-    'REST calls (diff patches) have their own separate 5,000 per hour.';
-  return (
-    <span className="api-budget muted" title={title}>
-      <span className="api-full">
-        API {formatNum(rate.remaining)} / {formatNum(rate.limit)} · resets{' '}
-        <button type="button" className="clock-btn" title={clockHint} aria-label={clockHint} onClick={cycleClock}>
-          {reset.at}
-        </button>{' '}
-        ({reset.left})
-      </span>
-      <span className="api-short">
-        API {formatNum(rate.remaining)} · {reset.left}
-      </span>
-    </span>
-  );
-}
+export { syncedLabel } from './StatusMenu';
 
 interface ViewSwitchProps {
   view: ListView;
@@ -166,7 +135,7 @@ function UnseenBadge({ count, what }: { count: number; what: string }) {
   );
 }
 
-/** PRs / Issues segmented switch. The inactive side carries its unseen count. */
+/** PRs, Issues and Activity tabs. Each carries its unseen count; the key caps show only while Alt is held. */
 function ViewSwitch({ view, prUnseen, issueUnseen, activityUnseen, onView }: ViewSwitchProps) {
   const seg = (v: ListView, label: string, unseen: number, what: string, key: string) => {
     const active = view === v;
@@ -179,7 +148,7 @@ function ViewSwitch({ view, prUnseen, issueUnseen, activityUnseen, onView }: Vie
         title={`${label} (${key})`}
       >
         <span>{label}</span>
-        {active ? null : <UnseenBadge count={unseen} what={what} />}
+        <UnseenBadge count={unseen} what={what} />
         <KeyCap>{key}</KeyCap>
       </button>
     );
@@ -191,18 +160,6 @@ function ViewSwitch({ view, prUnseen, issueUnseen, activityUnseen, onView }: Vie
       {seg('activity', 'Activity', activityUnseen, 'activity items', 'g a')}
     </div>
   );
-}
-
-/** Badge text for the paired phone count. Nothing at 0, `9+` above 9. */
-export function pairBadge(count: number): string | undefined {
-  if (count <= 0) return undefined;
-  return count > 9 ? '9+' : String(count);
-}
-
-function pairLabels(count: number): { title: string; label: string } {
-  if (count <= 0) return { title: 'Pair phone (P)', label: 'Pair phone, no phones paired' };
-  const noun = count === 1 ? '1 phone' : `${count} phones`;
-  return { title: `Pair phone (P). ${noun} paired.`, label: `Pair phone, ${noun} paired` };
 }
 
 /**
@@ -246,32 +203,6 @@ export function SettingsButton({ onClick, mark }: { onClick: () => void; mark?: 
   );
 }
 
-export function PairButton({ count, onClick }: { count: number; onClick: () => void }) {
-  const badge = pairBadge(count);
-  const { title, label } = pairLabels(count);
-  return (
-    <button
-      type="button"
-      className={`btn icon-btn pair-btn${badge ? ' has-count' : ''}`}
-      aria-label={label}
-      title={title}
-      onClick={onClick}
-    >
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <g stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="4.25" y="1.75" width="7.5" height="12.5" rx="2" />
-          <path d="M7 12h2" />
-        </g>
-      </svg>
-      {badge ? (
-        <span className="view-badge" aria-hidden="true">
-          {badge}
-        </span>
-      ) : null}
-    </button>
-  );
-}
-
 interface TopbarProps {
   view: ListView;
   onView: (v: ListView) => void;
@@ -282,7 +213,7 @@ interface TopbarProps {
   syncedAt: number | undefined;
   rate: RateInfo | undefined;
   refreshDisabled: boolean;
-  /** A user refresh is running: Refresh shows its spinner. */
+  /** A user refresh is running: the pill reads Syncing. */
   refreshing: boolean;
   theme: Theme;
   searchRef: React.Ref<HTMLInputElement>;
@@ -303,14 +234,18 @@ interface TopbarProps {
   onSettings: () => void;
   /** The gear's `!` while the GitHub token needs attention. */
   settingsMark?: 'danger' | 'attention';
-  connections: ComponentProps<typeof ConnectionsMenu>;
+  connections: {
+    view: ConnectionsView;
+    onPair: () => void;
+    onGithub: () => void;
+    keys: boolean;
+    localMode?: boolean;
+  };
 }
 
+/** Layout A top bar (r2-spec 3): Nod and the views, search, then the status pill, bell and gear. */
 export function Topbar(p: TopbarProps) {
-  const [now, setNow] = useState(Date.now());
   const pairCount = usePairedCount(p.pairOpen);
-  // Background polls never show motion. Only a refresh the user asked for does.
-  const syncing = p.refreshing;
   const [syncNote, setSyncNote] = useState('');
   const wasRefreshing = useRef(false);
 
@@ -320,10 +255,6 @@ export function Topbar(p: TopbarProps) {
     else if (wasRefreshing.current) setSyncNote('Synced');
     wasRefreshing.current = p.refreshing;
   }, [p.refreshing]);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), AGE_TICK_MS);
-    return () => clearInterval(t);
-  }, []);
 
   return (
     <header className="topbar">
@@ -331,7 +262,6 @@ export function Topbar(p: TopbarProps) {
         <Logo size={20} />
         <span className="app-name-text">Nod</span>
       </span>
-      <span className="org-chip">{orgLogin()}</span>
       <ViewSwitch
         view={p.view}
         prUnseen={p.prUnseen}
@@ -341,44 +271,30 @@ export function Topbar(p: TopbarProps) {
       />
       <Search ref={p.searchRef} items={p.items} issues={p.view === 'issues'} onPick={p.onPick} narrow={p.narrow} />
       <div className="top-right">
-        <div className="top-icons">
-          {pairCount === undefined ? null : <PairButton count={pairCount} onClick={p.onPairPhone} />}
-          <SettingsButton onClick={p.onSettings} mark={p.settingsMark} />
-          <NotifyMenu
-            settings={p.notify.settings}
-            onChange={p.notify.onChange}
-            density={p.notify.density}
-            onDensity={p.notify.onDensity}
-            orca={p.notify.orca}
-          />
-        </div>
-        <button
-          type="button"
-          className="btn icon-btn"
-          aria-label={`Switch to ${p.theme === 'dark' ? 'light' : 'dark'} theme`}
-          title="Toggle theme"
-          onClick={p.onToggleTheme}
-        >
-          {p.theme === 'dark' ? 'Light' : 'Dark'}
-        </button>
-        {p.rate ? <ApiBudget rate={p.rate} now={now} /> : null}
-        <ConnectionsMenu {...p.connections} />
-        {syncing ? (
-          <span className="muted sync-text">Syncing...</span>
-        ) : p.syncedAt ? (
-          <span className="muted sync-text">{syncedLabel(p.syncedAt, now)}</span>
-        ) : null}
-        <Btn
-          keyHint="R"
-          className={`btn-refresh${p.refreshing ? ' is-busy' : ''}`}
-          disabled={p.refreshDisabled && !p.refreshing}
-          aria-disabled={p.refreshing || undefined}
-          aria-busy={p.refreshing || undefined}
-          onClick={() => !p.refreshing && p.onRefresh()}
-        >
-          {p.refreshing ? <span className="spinner" aria-hidden="true" /> : null}
-          Refresh
-        </Btn>
+        <StatusMenu
+          syncedAt={p.syncedAt}
+          rate={p.rate}
+          refreshing={p.refreshing}
+          refreshDisabled={p.refreshDisabled}
+          onRefresh={() => !p.refreshing && p.onRefresh()}
+          connections={p.connections.view}
+          localMode={p.connections.localMode ?? false}
+          onPairDevice={p.connections.onPair}
+          onPairPhone={p.onPairPhone}
+          onGithub={p.connections.onGithub}
+          keys={p.connections.keys}
+          pairCount={pairCount}
+          theme={p.theme}
+          onToggleTheme={p.onToggleTheme}
+        />
+        <NotifyMenu
+          settings={p.notify.settings}
+          onChange={p.notify.onChange}
+          density={p.notify.density}
+          onDensity={p.notify.onDensity}
+          orca={p.notify.orca}
+        />
+        <SettingsButton onClick={p.onSettings} mark={p.settingsMark} />
         <span className="sr-only" role="status">
           {syncNote}
         </span>

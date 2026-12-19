@@ -1,12 +1,7 @@
-import { Fragment } from 'react';
 import type { PrSummary } from '../shared/types';
-import { CopyLinkButton } from './copy-link';
-import { useDensityValue } from './density';
 import { useFollow } from './follow';
-import { RowOrcaChip } from './orca/OrcaContext';
 import { PrChip } from './PrChip';
-import { RowMeta } from './RowMeta';
-import { CiPill, ConflictChip, ExtLink, formatAge, formatNum } from './ui';
+import { formatAge } from './ui';
 import { repoLabel } from './repo-label';
 
 interface PrRowProps {
@@ -16,104 +11,58 @@ interface PrRowProps {
   onOpen: (pr: PrSummary) => void;
 }
 
-function Title({ pr }: { pr: PrSummary }) {
+export interface RowStatus {
+  glyph: string;
+  label: string;
+  tone: 'danger' | 'success' | 'attention' | 'muted' | 'accent';
+}
+
+/** The one status a PR row shows at its right edge (r2-spec section 2). A conflict wins over CI. */
+export function rowStatus(pr: Pick<PrSummary, 'ci' | 'conflicting' | 'isDraft'>): RowStatus | undefined {
+  if (pr.conflicting) return { glyph: '!', label: 'Conflict', tone: 'danger' };
+  if (pr.ci === 'fail') return { glyph: '✕', label: 'CI', tone: 'danger' };
+  if (pr.ci === 'running') return { glyph: '⟳', label: 'CI', tone: 'attention' };
+  if (pr.ci === 'pass') return { glyph: '✓', label: 'CI', tone: 'success' };
+  if (pr.isDraft) return { glyph: '○', label: 'Draft', tone: 'muted' };
+  return undefined;
+}
+
+export function StatusLabel({ status }: { status: RowStatus | undefined }) {
+  if (!status) return null;
+  const words = status.label === 'CI' ? `CI ${status.glyph === '✕' ? 'failing' : status.glyph === '✓' ? 'passing' : 'running'}` : status.label;
   return (
-    <div className="row-title clamp2" title={pr.title}>
-      {pr.title.split(' ').map((word, i) => (
-        <Fragment key={i}>
-          <span className="word">{word}</span>{' '}
-        </Fragment>
-      ))}
-    </div>
+    <span className={`row-state is-${status.tone}`} title={words}>
+      <span aria-hidden="true">{status.glyph}</span> {status.label}
+    </span>
   );
 }
 
+/**
+ * Two lines, 56px (r2-spec 3): the title with the status at the right, then repo, number, author
+ * and age. An unseen row has a dot and a bold title. The full title is in the tooltip.
+ */
 export function PrRow({ pr, selected, onSelect, onOpen }: PrRowProps) {
-  const comfortable = useDensityValue() === 'comfortable';
   const follow = useFollow(pr.id, pr.autoMerge);
   const unseen = pr.seen !== 'seen';
-  const size = `+${formatNum(pr.additions)} -${formatNum(pr.deletions)}, ${pr.changedFiles} file${pr.changedFiles === 1 ? '' : 's'}`;
-  const badge =
-    pr.seen === 'new' ? (
-      <span className="badge badge-new">NEW</span>
-    ) : pr.seen === 'updated' ? (
-      <span className="badge badge-updated">UPDATED</span>
-    ) : null;
-  const rowProps = {
-    id: `row-${pr.id}`,
-    role: 'option',
-    'aria-selected': selected,
-    className: `row${selected ? ' is-selected' : ''}${unseen ? ' is-unseen' : ''}${follow.fading ? ' is-exiting' : ''}`,
-    onClick: () => onSelect(pr),
-    onDoubleClick: () => onOpen(pr),
-  };
-
-  const copy = <CopyLinkButton url={pr.url} className="row-ext row-copy" />;
-  const link = <ExtLink className="row-ext" href={pr.url} label="Open on GitHub" />;
-  const draft = pr.isDraft ? <span className="draft-chip">Draft</span> : null;
-
-  if (comfortable) {
-    const status = [pr.seen === 'updated' ? pr.updatedNote : undefined, pr.reviewStatus].filter(Boolean).join(' · ');
-    return (
-      <div {...rowProps}>
-        {unseen ? <span className="dot" aria-hidden="true" /> : null}
-        {link}
-        {copy}
-        <div className="row-titleline">
-          <Title pr={pr} />
-          {draft}
-          {badge}
-        </div>
-        <div className="row-ci">
-          <CiPill state={pr.ci} />
-          {pr.conflicting ? <ConflictChip /> : null}
-          <RowOrcaChip prId={pr.id} />
-          {follow.kind ? <PrChip kind={follow.kind} /> : <span className="row-status ellipsis">{status}</span>}
-        </div>
-        <div className="row-meta muted">
-          <span className="ellipsis">
-            <RowMeta
-              repo={pr.repo}
-              number={pr.number}
-              author={pr.author}
-              age={formatAge(pr.updatedAt)}
-              additions={pr.additions}
-              deletions={pr.deletions}
-              changedFiles={pr.changedFiles}
-            />
-          </span>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div {...rowProps}>
+    <div
+      id={`row-${pr.id}`}
+      role="option"
+      aria-selected={selected}
+      className={`row row-2line${selected ? ' is-selected' : ''}${unseen ? ' is-unseen' : ''}${follow.fading ? ' is-exiting' : ''}`}
+      onClick={() => onSelect(pr)}
+      onDoubleClick={() => onOpen(pr)}
+    >
       {unseen ? <span className="dot" aria-hidden="true" /> : null}
-      {link}
-      <div className="row-l1 muted">
-        <span className="ellipsis">
-          {repoLabel(pr.repo)} <span className="row-num">#{pr.number}</span>
+      <div className="row-line1">
+        <span className="row-title ellipsis" title={pr.title}>
+          {pr.title}
         </span>
-        {draft}
-        {badge}
-        {pr.seen === 'updated' && pr.updatedNote ? (
-          <span className="row-note ellipsis">{pr.updatedNote}</span>
-        ) : null}
-        <span className="row-age">{formatAge(pr.updatedAt)}</span>
+        {follow.kind ? <PrChip kind={follow.kind} /> : <StatusLabel status={rowStatus(pr)} />}
       </div>
-      <Title pr={pr} />
-      <div className="row-l3 muted">
-        <span className="ellipsis row-author">{pr.author}</span>
-        <CiPill state={pr.ci} />
-        {pr.conflicting ? <ConflictChip /> : null}
-        <RowOrcaChip prId={pr.id} />
-        <span className="row-size">{size}</span>
-        <span className="row-review">{pr.reviewStatus}</span>
-      </div>
-      <div className="row-l4 muted">
-        <span>{size}</span>
-        <span>{pr.reviewStatus}</span>
+      <div className="row-line2 muted ellipsis">
+        {repoLabel(pr.repo)} #{pr.number} · {pr.author} · {formatAge(pr.updatedAt)}
+        {unseen ? <span className="sr-only">{pr.seen === 'new' ? ', new' : ', updated'}</span> : null}
       </div>
     </div>
   );

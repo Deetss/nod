@@ -5,7 +5,7 @@ import { ListBanner } from './Banner';
 import type { VisibleSection } from './inbox-utils';
 import { orgLogin } from './org-settings';
 import { PrRow } from './PrRow';
-import { Btn, CheckIcon, Chevron, EyeClosedIcon, EyeIcon, KeyCap, Legend } from './ui';
+import { Btn, CheckIcon, Chevron, EyeClosedIcon, EyeIcon, KeyCap } from './ui';
 import type { HideKey } from './hidden-sections';
 
 interface InboxPaneProps {
@@ -227,7 +227,6 @@ export function InboxPane(p: InboxPaneProps) {
           </div>
         ) : null}
       </div>
-      <Legend />
     </aside>
   );
 }

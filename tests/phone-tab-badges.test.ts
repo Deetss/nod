@@ -168,21 +168,21 @@ describe('tab badges', () => {
   });
 });
 
-describe('header total', () => {
-  it('shows every open PR after the title', () => {
+describe('header title', () => {
+  it('shows only the title on the list tabs (r2-spec 4.1)', () => {
     mount();
-    expect(host.querySelector('.ph-apptitle-total')?.textContent).toBe('15 open');
-    expect(host.querySelector('.ph-apptitle')?.textContent).toBe('Pull requests15 open');
-  });
-
-  it('shows the All open count on Issues, formatted', () => {
+    expect(host.querySelector('.ph-apptitle-total')).toBeNull();
+    expect(host.querySelector('.ph-apptitle')?.textContent).toBe('Pull requests');
+    act(() => root?.unmount());
     mount({ tab: 'issues' });
-    expect(host.querySelector('.ph-apptitle-total')?.textContent).toBe('153 open');
+    expect(host.querySelector('.ph-apptitle-total')).toBeNull();
   });
 
-  it('formats a large total', () => {
-    mount({ tab: 'issues', issues: [isec('all', [], 1204)] });
-    expect(host.querySelector('.ph-apptitle-total')?.textContent).toBe('1,204 open');
+  it('puts the search and health buttons in the title bar', () => {
+    mount();
+    expect(host.querySelector('.ph-appbar .ph-searchbtn')).not.toBeNull();
+    expect(host.querySelector('.ph-appbar .ph-more .ph-health')?.textContent).toBe('✓');
+    expect(host.querySelector('.ph-bottombar')).toBeNull();
   });
 });
 

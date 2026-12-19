@@ -59,7 +59,37 @@ function Chips({ labels }: { labels: readonly IssueLabel[] }) {
   );
 }
 
-/** One phone list row for PRs, issues and Activity: title, status sentence, then chips and counts. */
+export interface TwoLineRowProps {
+  title: string;
+  unread: boolean;
+  /** The status at the right edge, glyph and word together. */
+  state?: { glyph: string; label: string; tone: string };
+  /** The second line: repo, number, author and age. */
+  meta: string;
+  /** The full status, read in place of the row's text. */
+  label: string;
+  onClick: () => void;
+}
+
+/** Layout A phone row for PRs and issues (r2-spec 4.1): 60px, a 15px title and a 12px meta line. */
+export function TwoLineRow(p: TwoLineRowProps) {
+  return (
+    <button type="button" className={`ph-lrow ph-lrow2${p.unread ? ' is-unread' : ''}`} aria-label={p.label} onClick={p.onClick}>
+      {p.unread ? <span className="ph-dot" aria-hidden="true" /> : null}
+      <span className="ph-lrow2-top">
+        <span className="ph-lrow2-title">{p.title}</span>
+        {p.state ? (
+          <span className={`ph-lrow2-state row-state is-${p.state.tone}`} aria-hidden="true">
+            {p.state.glyph} {p.state.label}
+          </span>
+        ) : null}
+      </span>
+      <span className="ph-lrow2-meta">{p.meta}</span>
+    </button>
+  );
+}
+
+/** One phone list row for Activity: title, status sentence, then chips and counts. */
 export function ListRow(p: ListRowProps) {
   const meta = useRef<HTMLSpanElement>(null);
 
