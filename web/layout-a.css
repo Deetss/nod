@@ -439,6 +439,13 @@ html[data-density] .row.row-2line .dot {
     animation: none;
   }
 }
+/* The tab bar owns the one progress line, and the active underline stays above it. */
+.ws-tab.is-active::after {
+  z-index: 2;
+}
+.ws-diff .diff-scroll.is-stale::before {
+  display: none;
+}
 /* A primary button that is off keeps its fill at reduced opacity, never a dashed outline. */
 .ws-actions .btn-primary:disabled {
   border-style: solid;
