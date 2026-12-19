@@ -422,17 +422,25 @@ html[data-density] .row.row-2line .dot {
   color: var(--fgColor-muted);
 }
 /* While the detail loads: a 2px accent line runs along the tab bar's bottom edge (r2-spec 5). */
+/* The bar is 40% wide and moves between the two ends, so part of it always shows. */
 .ws-tabs.is-loading::after {
   content: '';
   position: absolute;
   left: 0;
-  right: 0;
   bottom: -1px;
+  width: 40%;
   height: 2px;
   z-index: 1;
-  background: linear-gradient(90deg, var(--bgColor-accent-emphasis) 40%, var(--borderColor-muted) 40%);
-  background-size: 250% 100%;
-  animation: load-line 1.2s linear infinite;
+  background: var(--bgColor-accent-emphasis);
+  animation: ws-load 1.2s ease-in-out infinite alternate;
+}
+@keyframes ws-load {
+  from {
+    left: 0;
+  }
+  to {
+    left: 60%;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .ws-tabs.is-loading::after {
