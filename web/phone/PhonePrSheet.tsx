@@ -1,5 +1,5 @@
 import { Fragment, useContext, useRef, useState } from 'react';
-import { blockers, headerPills, type Blocker } from '../pr-workspace';
+import { blockers, headerPills, openThreads, type Blocker } from '../pr-workspace';
 import { OrcaSessionsContext } from '../orca/OrcaContext';
 import { openExternal } from '../links';
 import { latestChecks } from '../../shared/fix-checks';
@@ -187,7 +187,8 @@ export function PhonePrSheet(p: PrSheetProps) {
   const tabs: [PrTab, string][] = [
     ['overview', 'Overview'],
     ['files', total ? `Files ${total}` : 'Files'],
-    ['thread', `Thread ${data.detail.data?.thread?.length ?? 0}`],
+    // The same count as the desktop Threads tab: open review threads.
+    ['thread', data.detail.data ? `Thread ${openThreads(data.detail.data)}` : 'Thread'],
     ['checks', 'Checks'],
   ];
   const bodyRef = useRef<HTMLDivElement>(null);

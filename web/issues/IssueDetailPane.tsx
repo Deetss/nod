@@ -250,7 +250,8 @@ export function IssueDetailPane(p: IssueDetailPaneProps) {
           </>
       </div>
       )}
-      {p.orcaStrip}
+      {/* Layout A: the rail's Orca section owns the session, so the wide document has no strip (r2-spec 3.4). */}
+      {comfy ? null : p.orcaStrip}
       <div className="scroll idetail-scroll" ref={p.threadRef}>
         {!d && !p.error && !p.selectedLabel ? (
           <EmptyPane title="Select an issue." hint="j k to move · Enter to open" />

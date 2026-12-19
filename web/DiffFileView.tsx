@@ -271,7 +271,11 @@ function DiffFileViewImpl(p: DiffFileViewProps) {
           <span className="df-dir">{dir}&lrm;</span>
           <span className="df-name">{name}</span>
         </span>
-        {p.changed ? <span className="chip chip-changed">changed</span> : null}
+        {p.changed ? (
+          <span className="chip chip-changed" title="Changed since your review">
+            <span aria-hidden="true">Δ</span> changed
+          </span>
+        ) : null}
         <FileLink prUrl={p.prUrl} path={file.path} />
         <span className="df-stats">
           <span className="add">+{file.additions}</span> <span className="del">-{file.deletions}</span>

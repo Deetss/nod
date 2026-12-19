@@ -93,8 +93,9 @@ function threadTab(el: HTMLElement): HTMLButtonElement {
 }
 
 describe('PhonePrSheet thread tab', () => {
-  it('shows the item count on the tab', () => {
-    expect(threadTab(mount()).textContent).toBe('Thread 3');
+  it('counts open review threads on the tab, the same as the desktop Threads tab', () => {
+    // The fixture's one review thread is resolved, so none is open.
+    expect(threadTab(mount()).textContent).toBe('Thread 0');
   });
 
   it('shows the empty state when the detail loaded without a thread', () => {

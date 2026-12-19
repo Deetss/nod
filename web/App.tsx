@@ -793,6 +793,9 @@ export function App() {
       range={diff.data?.range ?? ''}
       viewed={viewedCount}
       total={files.length}
+      {...(layout !== 'one' && files.length > 0
+        ? { position: { at: Math.max(1, files.findIndex((f) => f.path === currentPath) + 1), of: files.length } }
+        : {})}
       wrap={wrap}
       onWrap={toggleWrap}
       onMode={setMode}
@@ -1052,7 +1055,6 @@ export function App() {
               resolve={resolve}
               comments={comments}
               findings={findings}
-              orca={orcaUi.section}
               onOpenOrca={orcaUi.keys.open}
             />
           ) : (

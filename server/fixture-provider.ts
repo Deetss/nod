@@ -81,6 +81,11 @@ import type {
   SyncMode,
 } from './provider';
 
+/** `?state=detail-slow` holds every PR detail and diff for a minute, so the loading states can be seen. */
+const SLOW_DETAIL_MS = 60_000;
+const slowDetail = (state: StateQuery): Promise<void> =>
+  state === 'detail-slow' ? new Promise((resolve) => setTimeout(resolve, SLOW_DETAIL_MS)) : Promise.resolve();
+
 const LAST_REVIEWED = 'a1b2c3d';
 const HEAD = 'e4f5g6h';
 const BODY =
@@ -285,6 +290,7 @@ export class FixtureProvider implements Provider {
   }
 
   async detail(ref: PrRef, state: StateQuery): Promise<PrDetail> {
+    await slowDetail(state);
     const open = await this.openDetail(ref, state);
     const bypassed = this.bypassed.get(`${ref.repo}#${ref.number}`);
     if (bypassed) return { ...open, isOpen: false, merged: true, closedAt: bypassed, mergedBy: VIEWER };
@@ -488,6 +494,7 @@ export class FixtureProvider implements Provider {
   }
 
   async diff(ref: PrRef, mode: DiffMode, state: StateQuery): Promise<DiffData> {
+    await slowDetail(state);
     console.log(`[fixtures] would call Diff ${ref.repo}#${ref.number} mode=${mode}`);
     const pr = this.find(ref);
     const since = mode === 'since' && is310(ref);

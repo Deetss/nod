@@ -29,6 +29,8 @@ interface ToolbarProps {
   viewed: number;
   total: number;
   wrap: boolean;
+  /** Layout A: the current file's place, `3 of 4`, in place of the viewed count. */
+  position?: { at: number; of: number };
   onMode: (m: DiffMode) => void;
   onWrap: () => void;
   onPrev: () => void;
@@ -71,12 +73,16 @@ export function DiffToolbar(p: ToolbarProps) {
       </div>
       {!p.narrow && p.range ? <span className="range-chip mono">{p.range}</span> : null}
       <div className="toolbar-right">
-        {p.narrow ? null : (
+        {p.narrow ? null : p.position ? (
+          <span className="viewed-count">
+            {p.position.at} of {p.position.of}
+          </span>
+        ) : (
           <span className="viewed-count">
             {p.viewed} / {p.total}<span className="lbl-more"> viewed</span>
           </span>
         )}
-        <Btn keyHint="w" aria-pressed={p.wrap} onClick={p.onWrap}>
+        <Btn keyHint="w" className="wrap-btn" aria-pressed={p.wrap} onClick={p.onWrap}>
           Wrap
         </Btn>
         <Btn keyHint="[" className="nav-btn" aria-label="Previous file" onClick={p.onPrev}>

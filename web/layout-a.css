@@ -592,11 +592,40 @@ html[data-density] .row.row-2line .dot {
   padding: 0 8px;
   font-size: 12px;
 }
+/* Right group order (r2-spec 3.2): `3 of 4`, up, down, then Wrap. */
+.ws-diff .toolbar-right .viewed-count {
+  order: 0;
+  font: 400 12px/18px var(--fontStack-system);
+  color: var(--fgColor-muted);
+}
+.ws-diff .toolbar-right .nav-btn {
+  order: 1;
+  width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+.ws-diff .toolbar-right .wrap-btn {
+  order: 2;
+}
+/* File header (r2-spec 3.2): path, +a −d, Comment and Viewed only. */
+.ws-diff .df-h .ext-link,
+.ws-diff .df-h .df-more {
+  display: none;
+}
+.ws-diff .df-comment {
+  height: 24px;
+  font-size: 12px;
+}
+.ws-diff .df-viewed {
+  font: 400 12px/18px var(--fontStack-system);
+  color: var(--fgColor-muted);
+}
 
 /* Overview tab (r2-spec 3.3): a 680px column and a 296px property rail. */
 .ov {
   display: grid;
-  grid-template-columns: minmax(0, 680px) minmax(0, 1fr) 296px;
+  /* The rail column is 296 plus its 24px gutter, so the rail text starts at x 1340 at 1660 wide. */
+  grid-template-columns: minmax(0, 680px) minmax(0, 1fr) 320px;
   column-gap: 0;
   padding: 24px 24px 32px 32px;
 }
@@ -1030,8 +1059,69 @@ html[data-density] .isidebar-scroll {
   font-size: 12px;
   color: var(--fgColor-muted);
 }
-/* The page title sits beside the two round buttons while expanded. */
+/* The page title and the two round buttons share one row while expanded (r2-spec 4.1). */
 .ph-appbar .ph-apptitle {
   right: calc(124px - 76px * var(--ph-p));
   bottom: calc(26px - 10px * var(--ph-p));
+}
+.ph-appbar .ph-roundbtn {
+  margin-top: calc(42px - 36px * var(--ph-p));
+}
+.phone .ph-actionbar > .ph-btn {
+  border-radius: 6px;
+}
+
+/* Issue comments (r2-spec 3.4): no card, a 28px avatar, name and age inline, body at x +40. */
+html[data-density='comfortable'] .idetail-c .tl-card,
+html[data-density='comfortable'] .idetail-c .tl-card.is-new {
+  border: 0;
+  background: none;
+}
+html[data-density='comfortable'] .idetail-c .tl-card-row .tl-card::before {
+  display: none;
+}
+html[data-density='comfortable'] .idetail-c .tl-card-h {
+  min-height: 0;
+  justify-content: flex-start;
+  padding: 4px 0 0;
+  border: 0;
+  background: none;
+  font: 400 14px/20px var(--fontStack-system);
+}
+html[data-density='comfortable'] .idetail-c .tl-card-h > span:not(.tl-card-tools, .badge),
+html[data-density='comfortable'] .idetail-c .tl-card-h .tl-age {
+  font-size: 12px;
+  color: var(--fgColor-muted);
+}
+html[data-density='comfortable'] .idetail-c .tl-card-tools,
+html[data-density='comfortable'] .idetail-c .tl-card-h .tl-age {
+  margin-left: 0;
+}
+html[data-density='comfortable'] .idetail-c .tl-card-b {
+  padding: 4px 0 8px;
+  font: 400 15px/24.75px var(--fontStack-system);
+}
+html[data-density='comfortable'] .idetail-c .tl-avatar {
+  width: 28px;
+  height: 28px;
+}
+
+/* Composer: a 76px box with the primary Comment button inside, and room for the placeholder. */
+html[data-density='comfortable'] .composer-c .composer-box .mention-host {
+  flex: 1;
+  min-width: 0;
+}
+html[data-density='comfortable'] .composer-c .composer-box textarea {
+  width: 100%;
+  min-height: 52px;
+}
+html[data-density='comfortable'] .composer-c .composer-actions .btn-primary {
+  min-width: 104px;
+  justify-content: center;
+}
+html[data-density='comfortable'] .composer-c .composer-actions .btn-primary:disabled {
+  border-style: solid;
+  background: var(--button-primary-bgColor-rest);
+  color: var(--fgColor-onEmphasis);
+  opacity: 0.5;
 }

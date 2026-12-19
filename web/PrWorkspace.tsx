@@ -121,9 +121,10 @@ function WorkspaceHeader({ pr, detail, access, disabled, bypass, onAction, onCha
       </div>
       <div className="ws-meta">
         <span className="ws-meta-text">
-          {repoLabel(pr.repo)} #{pr.number} · {pr.author} wants to merge into
+          {repoLabel(pr.repo)} #{pr.number} · {pr.author}
+          {detail ? ' wants to merge into' : ''}
         </span>
-        <span className="ws-branch mono">{detail?.baseRef ?? '...'}</span>
+        {detail ? <span className="ws-branch mono">{detail.baseRef}</span> : null}
         <span className="ws-meta-text">· {formatAge(pr.createdAt)}</span>
         {pr.isDraft ? <span className="ws-pill is-muted">○ Draft</span> : null}
         {headerPills(pr, detail).map((p) => (
@@ -260,7 +261,7 @@ function BeforeMerge(p: BeforeMergeProps) {
 
 const COMMITS_SHOWN = 3;
 
-function Overview({ detail, orca, onOpenOrca, ...p }: BeforeMergeProps & { orca: ReactNode; onOpenOrca: () => void }) {
+function Overview({ detail, onOpenOrca, ...p }: BeforeMergeProps & { onOpenOrca: () => void }) {
   const { available, byPr } = useContext(OrcaSessionsContext);
   const s = detail.summary;
   const session = available ? byPr[s.id]?.related[0] : undefined;
@@ -294,7 +295,6 @@ function Overview({ detail, orca, onOpenOrca, ...p }: BeforeMergeProps & { orca:
             </button>
           </section>
         ) : null}
-        {session ? orca : null}
       </div>
       <aside className="ov-rail" aria-label="Properties">
         <section className="rail-sec">
@@ -375,7 +375,6 @@ function FileList({ files, currentPath, onOpenFile }: { files: FileItem[]; curre
                   {f.viewed ? '✓' : '○'}
                 </span>
                 <span className="ellipsis">{name}</span>
-                {f.changedSinceReview ? <span className="ws-file-delta" title="Changed since your review">Δ</span> : null}
               </button>
             </li>
           );
@@ -407,7 +406,6 @@ export interface PrWorkspaceProps {
   resolve: MenuControls | undefined;
   comments: CommentControls | undefined;
   findings: FindingControls | undefined;
-  orca: ReactNode;
   onOpenOrca: () => void;
 }
 
@@ -448,7 +446,6 @@ export function PrWorkspace(p: PrWorkspaceProps) {
           disabled={p.disabled}
           onTab={p.onTab}
           onAction={p.onAction}
-          orca={p.orca}
           onOpenOrca={p.onOpenOrca}
         />
       ) : p.tab === 'checks' ? (

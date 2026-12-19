@@ -48,6 +48,7 @@ import { copyLink, shareLink } from './link-actions';
 import { usePhonePr } from './usePhonePr';
 import { useFindings, type FindingControls } from '../useFindings';
 import { useOrca } from '../orca/useOrca';
+import { OrcaSessionsContext } from '../orca/OrcaContext';
 import { usePhoneWrites } from './usePhoneWrites';
 import { BUZZ, buzz } from './haptics';
 import { PhoneCreateSubIssue, PhoneRemoveSub, PhoneSubRowSheet } from './PhoneSubIssues';
@@ -530,7 +531,7 @@ export function PhoneSheets({ sheets, prs, issues, viewer, projectStatus, writes
   const last = stack.length - 1;
 
   return (
-    <>
+    <OrcaSessionsContext.Provider value={orcaUi.value}>
       {orcaUi.overlays}
       {stack.map((level, i) => {
         const covered = i < last;
@@ -914,6 +915,6 @@ export function PhoneSheets({ sheets, prs, issues, viewer, projectStatus, writes
           {writes.toast.message}
         </div>
       ) : null}
-    </>
+    </OrcaSessionsContext.Provider>
   );
 }
