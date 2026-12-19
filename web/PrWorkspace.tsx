@@ -15,7 +15,7 @@ import { PrChip } from './PrChip';
 import { blockers, checkCount, headerPills, openThreads, type Blocker, type PrTab } from './pr-workspace';
 import { repoLabel } from './repo-label';
 import { StatusSummary } from './StatusSummary';
-import { Skeleton, formatAge } from './ui';
+import { SKELETON_DELAY_MS, formatAge, useDelayed } from './ui';
 import type { CommentControls } from './useFixComments';
 import { RESOLVE_SCOPE, type FixControls, type MenuControls } from './useFixChecks';
 import type { FindingControls } from './useFindings';
@@ -168,9 +168,18 @@ function tabCounter(tab: PrTab, pr: PrSummary, d: PrDetail | undefined): string 
   return undefined;
 }
 
-function Tabs({ tab, pr, detail, onTab }: { tab: PrTab; pr: PrSummary; detail: PrDetail | undefined; onTab: (t: PrTab) => void }) {
+interface TabsProps {
+  tab: PrTab;
+  pr: PrSummary;
+  detail: PrDetail | undefined;
+  onTab: (t: PrTab) => void;
+  /** The detail is on its way: a 2px progress line runs along the tab bar's bottom edge (r2-spec 5). */
+  loading: boolean;
+}
+
+function Tabs({ tab, pr, detail, onTab, loading }: TabsProps) {
   return (
-    <div className="ws-tabs" role="tablist" aria-label="Pull request">
+    <div className={`ws-tabs${loading ? ' is-loading' : ''}`} role="tablist" aria-label="Pull request" aria-busy={loading || undefined}>
       {(Object.keys(TAB_LABEL) as PrTab[]).map((t) => {
         const n = tabCounter(t, pr, detail);
         return (
@@ -384,6 +393,37 @@ function FileList({ files, currentPath, onOpenFile }: { files: FileItem[]; curre
   );
 }
 
+/** The first-open skeleton in the Overview shape, so nothing moves when the data arrives. Shows after 120 ms. */
+function OverviewSkeleton() {
+  const shown = useDelayed(SKELETON_DELAY_MS);
+  if (!shown) return null;
+  return (
+    <div className="ov ov-skeleton" aria-hidden="true">
+      <div className="ov-main">
+        <span className="sk-bar sk-label" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="sk-row">
+            <span className="sk-bar" style={{ width: `${60 - i * 12}%` }} />
+            <span className="sk-btn" />
+          </div>
+        ))}
+        <span className="sk-bar sk-label sk-gap" />
+        {[96, 88, 72, 90, 64].map((w) => (
+          <span key={w} className="sk-bar sk-line" style={{ width: `${w}%` }} />
+        ))}
+      </div>
+      <div className="ov-rail">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="sk-rail-sec">
+            <span className="sk-bar sk-label" />
+            <span className="sk-bar sk-value" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export interface PrWorkspaceProps {
   pr: PrSummary;
   /** The selected PR's detail. Undefined while it loads. */
@@ -434,7 +474,7 @@ export function PrWorkspace(p: PrWorkspaceProps) {
         </section>
       </div>
     );
-  } else if (!shown) body = <Skeleton lines={8} />;
+  } else if (!shown) body = <OverviewSkeleton />;
   else {
     const host = { repo: shown.summary.repo, number: shown.summary.number, onChanged: p.onChanged };
     const inner =
@@ -484,7 +524,7 @@ export function PrWorkspace(p: PrWorkspaceProps) {
         onChanged={p.onChanged}
         onCopyLink={p.onCopyLink}
       />
-      <Tabs tab={p.tab} pr={p.pr} detail={p.detail} onTab={p.onTab} />
+      <Tabs tab={p.tab} pr={p.pr} detail={p.detail} onTab={p.onTab} loading={!p.detail && !p.error} />
       <div className="ws-body" id="ws-body" role="tabpanel" aria-labelledby={`ws-tab-${p.tab}`}>
         {body}
       </div>

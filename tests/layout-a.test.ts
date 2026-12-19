@@ -51,8 +51,9 @@ describe('header pills', () => {
     expect(pills.map((p) => `${p.glyph} ${p.label}`)).toEqual(['✕ Conflicts', '✕ Checks 1/2']);
   });
 
-  it('falls back to the list row while the detail loads', () => {
-    expect(headerPills({ ...summary, conflicting: true, ci: 'running' }, undefined).map((p) => p.label)).toEqual(['Conflicts', 'Checks']);
+  it('shows only the conflict from the list row while the detail loads, never a Checks pass', () => {
+    expect(headerPills({ ...summary, conflicting: true, ci: 'pass' }, undefined).map((p) => p.label)).toEqual(['Conflicts']);
+    expect(headerPills({ ...summary, ci: 'pass' }, undefined)).toEqual([]);
   });
 });
 
