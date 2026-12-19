@@ -298,12 +298,18 @@ export function Legend({ className = 'legend' }: { className?: string }) {
 /** A first-open skeleton. It shows only after `SKELETON_DELAY_MS`, so a fast answer never flashes it. */
 export const SKELETON_DELAY_MS = 120;
 
-export function Skeleton({ lines = 6 }: { lines?: number }) {
+/** False until `ms` after mount, then true. */
+export function useDelayed(ms: number): boolean {
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setShown(true), SKELETON_DELAY_MS);
+    const t = setTimeout(() => setShown(true), ms);
     return () => clearTimeout(t);
-  }, []);
+  }, [ms]);
+  return shown;
+}
+
+export function Skeleton({ lines = 6 }: { lines?: number }) {
+  const shown = useDelayed(SKELETON_DELAY_MS);
   if (!shown) return null;
   return (
     <div className="skeleton" aria-hidden="true">

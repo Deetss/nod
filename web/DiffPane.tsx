@@ -73,7 +73,7 @@ export function DiffToolbar(p: ToolbarProps) {
       </div>
       {!p.narrow && p.range ? <span className="range-chip mono">{p.range}</span> : null}
       <div className="toolbar-right">
-        {p.narrow ? null : p.position ? (
+        {p.narrow || p.total === 0 ? null : p.position ? (
           <span className="viewed-count">
             {p.position.at} of {p.position.of}
           </span>

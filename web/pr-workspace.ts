@@ -77,9 +77,7 @@ export function headerPills(pr: PrSummary, d: PrDetail | undefined): HeaderPill[
       const glyph = c.failing > 0 ? '✕' : c.running > 0 ? '⟳' : '✓';
       out.push({ key: 'checks', glyph, label: `Checks ${c.passed}/${c.total}`, tone });
     }
-  } else if (pr.ci !== 'none') {
-    const fail = pr.ci === 'fail';
-    out.push({ key: 'checks', glyph: fail ? '✕' : pr.ci === 'running' ? '⟳' : '✓', label: 'Checks', tone: fail ? 'danger' : pr.ci === 'running' ? 'attention' : 'success' });
   }
+  // Without the detail there is no Checks pill: the list row's CI state can be older, and a pass is never shown by default.
   return out;
 }
