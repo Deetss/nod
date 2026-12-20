@@ -50,6 +50,8 @@ export interface SyncEvent {
   issues: number;
   /** The saved lists' revision. It moves only when a sync changed them, so clients refetch only then. */
   rev: number;
+  /** Latest GitHub API rate reading so quiet polls keep the popover current without refetching. */
+  rate?: RateInfo;
   /** True from the moment a sync starts until it ends. Absent otherwise. */
   syncing?: true;
 }

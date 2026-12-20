@@ -1,27 +1,49 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deriveSections } from '../shared/sections';
-import type { InboxData, Section } from '../shared/types';
+import type { InboxData, RateInfo, Section } from '../shared/types';
 import { api } from './api';
 import { useFollowView, type FollowView } from './follow';
 import { useRevisit } from './hooks';
-import { onLiveEvent } from './live-events';
+import { ensureLiveEvents, onLiveEvent } from './live-events';
 
-const nudge = () => void api.nudgeSync().catch(() => undefined);
+/** Hard upper bound on how stale the client sync age may grow before forcing recovery (2 minutes). */
+export const MAX_CLIENT_SYNC_AGE_MS = 120_000;
+/** How often the client checks whether SSE has gone quiet. */
+export const SYNC_FRESHNESS_CHECK_MS = 30_000;
+/** Pull the server's saved list (0 GitHub cost) if no SSE update arrived in this long. */
+export const SYNC_CATCHUP_AGE_MS = 90_000;
+/** Pull the server's saved list on window return if older than this. */
+const REVISIT_CATCHUP_AGE_MS = 60_000;
 
 export interface SyncNotice {
   syncing: boolean;
   /** Absent from a server that predates the field: refetch on every end notice then. */
   rev?: number;
   prs?: number;
+  rate?: RateInfo;
+}
+
+function parseRate(raw: unknown): RateInfo | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.limit !== 'number' || typeof r.remaining !== 'number' || typeof r.resetAt !== 'string') return undefined;
+  return {
+    limit: r.limit,
+    remaining: r.remaining,
+    resetAt: r.resetAt,
+    ...(typeof r.cost === 'number' ? { cost: r.cost } : {}),
+  };
 }
 
 export function parseSyncNotice(data: string): SyncNotice {
   try {
-    const e = JSON.parse(data) as { syncing?: boolean; rev?: unknown; prs?: unknown };
+    const e = JSON.parse(data) as { syncing?: boolean; rev?: unknown; prs?: unknown; rate?: unknown };
+    const rate = parseRate(e.rate);
     return {
       syncing: e.syncing === true,
       ...(typeof e.rev === 'number' ? { rev: e.rev } : {}),
       ...(typeof e.prs === 'number' ? { prs: e.prs } : {}),
+      ...(rate ? { rate } : {}),
     };
   } catch {
     return { syncing: false };
@@ -59,7 +81,8 @@ export interface Inbox {
 
 /**
  * Reads the server's saved list and refetches it when the server announces a sync on
- * `/api/events`. The server owns the GitHub polling, so no client runs a timer.
+ * `/api/events`. The server owns the GitHub polling, so no client runs a timer under normal
+ * operation. A 30 s freshness guard catches up from server memory if SSE goes quiet.
  * Filters and search never reach this hook.
  */
 export function useInbox(): Inbox {
@@ -68,11 +91,14 @@ export function useInbox(): Inbox {
   const [loading, setLoading] = useState(true);
   const [ready, setReady] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  /** The newest sync time from a quiet poll, which moves the age without a refetch. */
+  /** The newest sync time and rate from a quiet poll, which move without a refetch. */
   const [ageAt, setAgeAt] = useState<number>();
+  const [liveRate, setLiveRate] = useState<RateInfo>();
   /** The refresh the user asked for, while it runs; a second ask joins it. */
   const userRun = useRef<Promise<boolean> | undefined>(undefined);
   const started = useRef(false);
+  const syncedAtRef = useRef(0);
+  syncedAtRef.current = Math.max(raw?.syncedAt ?? 0, ageAt ?? 0);
 
   /** True when the list arrived without a stale marker. */
   const fetchList = useCallback(async (): Promise<boolean> => {
@@ -96,8 +122,15 @@ export function useInbox(): Inbox {
     void fetchList().finally(() => setReady(true));
   }, [fetchList]);
 
-  // Coming back to the window asks for a poll; the change notice below then refetches the list.
-  useRevisit(nudge);
+  // Coming back to the window ensures SSE is live, asks for a poll, and catches up if stale.
+  const revisit = useCallback(() => {
+    ensureLiveEvents();
+    void api.nudgeSync().catch(() => undefined);
+    if (syncedAtRef.current > 0 && Date.now() - syncedAtRef.current >= REVISIT_CATCHUP_AGE_MS) {
+      void fetchList();
+    }
+  }, [fetchList]);
+  useRevisit(revisit);
 
   const rev = useRef<number | undefined>(undefined);
   rev.current = raw?.rev;
@@ -107,10 +140,28 @@ export function useInbox(): Inbox {
         const e = parseSyncNotice(data);
         const action = syncAction(e, rev.current);
         if (action === 'refetch') void fetchList();
-        else if (action === 'age' && e.prs) setAgeAt(e.prs);
+        else if (action === 'age') {
+          if (e.prs) setAgeAt(e.prs);
+          if (e.rate) setLiveRate(e.rate);
+        }
       }),
     [fetchList],
   );
+
+  // Defense-in-depth: if SSE goes silent, pull the server's saved list before age passes 2 minutes.
+  useEffect(() => {
+    const check = () => {
+      const at = syncedAtRef.current;
+      if (at <= 0) return;
+      const age = Date.now() - at;
+      if (age < SYNC_CATCHUP_AGE_MS) return;
+      ensureLiveEvents();
+      if (age >= MAX_CLIENT_SYNC_AGE_MS) void api.nudgeSync().catch(() => undefined);
+      void fetchList();
+    };
+    const timer = setInterval(check, SYNC_FRESHNESS_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [fetchList]);
 
   const reload = useCallback(
     (user = false): Promise<boolean> => {
@@ -144,9 +195,12 @@ export function useInbox(): Inbox {
     return { ...raw, sections: deriveSections(raw.viewer, prs, raw.teams) };
   }, [raw, follow.held]);
   // The sections keep their identity, so a quiet poll re-renders no row.
-  const data = useMemo(
-    () => (list && ageAt !== undefined && ageAt > list.syncedAt ? { ...list, syncedAt: ageAt } : list),
-    [list, ageAt],
-  );
+  const data = useMemo(() => {
+    if (!list) return undefined;
+    if (ageAt !== undefined && ageAt > list.syncedAt) {
+      return { ...list, syncedAt: ageAt, ...(liveRate ? { rate: liveRate } : {}) };
+    }
+    return list;
+  }, [list, ageAt, liveRate]);
   return { data, error, loading, ready, reload, refreshing, follow };
 }

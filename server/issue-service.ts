@@ -143,7 +143,10 @@ export class IssueService {
       this.state = await this.cache.loadState();
       await this.project.load();
       await this.expire();
-    })();
+    })().catch((e: unknown) => {
+      this.loading = undefined;
+      throw e;
+    });
     return this.loading;
   }
 

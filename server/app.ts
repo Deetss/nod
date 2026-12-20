@@ -351,19 +351,35 @@ export function createApp(opts: AppOptions): Hono {
     if (key && deviceId && apk) await devices.setApk(key, apk).catch(() => undefined);
     opened();
     return streamSSE(c, async (stream) => {
-      const send = (e: SyncEvent) => stream.writeSSE({ event: 'sync', data: JSON.stringify(e) });
-      const signal = (s: UpdateSignal) => stream.writeSSE({ event: s.kind, data: JSON.stringify(s) });
-      const off = provider.subscribe((e) => void send(e));
+      const send = (e: SyncEvent) => {
+        if (stream.aborted) return;
+        void stream.writeSSE({ event: 'sync', data: JSON.stringify(e) }).catch(() => undefined);
+      };
+      const signal = (s: UpdateSignal) => {
+        if (stream.aborted) return Promise.resolve();
+        return stream.writeSSE({ event: s.kind, data: JSON.stringify(s) }).catch(() => undefined);
+      };
+      const off = provider.subscribe(send);
       const leave = live.add({ deviceId, send: signal });
-      stream.onAbort(() => {
+      const cleanup = () => {
         off();
         leave();
-      });
-      await signal({ kind: 'build', build });
-      await send(provider.syncState());
-      while (!stream.aborted) {
-        await stream.sleep(25_000);
-        await stream.writeSSE({ event: 'ping', data: '' });
+      };
+      stream.onAbort(cleanup);
+      try {
+        await signal({ kind: 'build', build });
+        if (!stream.aborted) {
+          await stream.writeSSE({ event: 'sync', data: JSON.stringify(provider.syncState()) });
+        }
+        while (!stream.aborted) {
+          await stream.sleep(25_000);
+          if (stream.aborted) break;
+          await stream.writeSSE({ event: 'ping', data: '' });
+        }
+      } catch {
+        // Client disconnected mid-write.
+      } finally {
+        cleanup();
       }
     });
   });

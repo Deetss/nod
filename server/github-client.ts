@@ -14,6 +14,10 @@ export class ApiError extends Error {
     readonly resetAt?: string,
     /** GraphQL operation or REST path, for the error's Details. */
     readonly operation?: string,
+    /** Seconds from GitHub's Retry-After header, when present. */
+    readonly retryAfterSec?: number,
+    /** True when GitHub reported primary quota remaining === 0. */
+    readonly quotaExhausted?: boolean,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -36,8 +40,23 @@ export interface Stored<T> {
 const API = 'https://api.github.com';
 const RETRY_STATUSES = new Set([502, 503, 504]);
 const RETRY_DELAY_MS = 1000;
+/** Per-request timeout for GitHub API reads and writes so a hung socket cannot stall sync. */
+export const REQUEST_TIMEOUT_MS = 30_000;
 const UPLOADS = 'https://uploads.github.com';
 const UPLOAD_TIMEOUT_MS = 60_000;
+
+export function parseRetryAfterSec(raw: string | null, now: number = Date.now()): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const sec = Number(trimmed);
+    return sec > 0 ? sec : undefined;
+  }
+  const at = Date.parse(trimmed);
+  if (Number.isNaN(at)) return undefined;
+  const sec = Math.ceil((at - now) / 1000);
+  return sec > 0 ? sec : undefined;
+}
 
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 const IMAGE_TIMEOUT_MS = 15_000;
@@ -93,6 +112,7 @@ export class GithubClient {
     private token: string,
     private readonly fetchImpl: FetchLike = fetch,
     private readonly log: LogSink = consoleSink,
+    private readonly timeoutMs: number = REQUEST_TIMEOUT_MS,
   ) {}
 
   get hasToken(): boolean {
@@ -137,6 +157,56 @@ export class GithubClient {
     };
   }
 
+  /** Bounds one request plus its body read, forwarding any caller abort signal. */
+  private async timed<T>(
+    parent: AbortSignal | null | undefined,
+    operation: string | undefined,
+    fn: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    if (this.timeoutMs <= 0 && !parent) return fn(new AbortController().signal);
+    const controller = new AbortController();
+    const onParent = () => controller.abort(parent?.reason);
+    if (parent) {
+      if (parent.aborted) controller.abort(parent.reason);
+      else parent.addEventListener('abort', onParent, { once: true });
+    }
+    let timer: NodeJS.Timeout | undefined;
+    let timedOut = false;
+    const aborted = new Promise<never>((_, reject) => {
+      const fail = () =>
+        reject(
+          new ApiError(
+            timedOut ? 'GitHub request timed out' : 'Request aborted',
+            'network',
+            undefined,
+            undefined,
+            operation,
+          ),
+        );
+      if (controller.signal.aborted) fail();
+      else controller.signal.addEventListener('abort', fail, { once: true });
+    });
+    if (this.timeoutMs > 0) {
+      timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, this.timeoutMs);
+      timer.unref();
+    }
+    const run = fn(controller.signal);
+    void run.catch(() => undefined);
+    try {
+      return await Promise.race([run, aborted]);
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      if (timedOut) throw new ApiError('GitHub request timed out', 'network', undefined, undefined, operation);
+      throw new ApiError(e instanceof Error ? e.message : 'Network error', 'network', undefined, undefined, operation);
+    } finally {
+      if (timer) clearTimeout(timer);
+      parent?.removeEventListener('abort', onParent);
+    }
+  }
+
   private async send(path: string, init: RequestInit): Promise<Response> {
     let res: Response;
     try {
@@ -150,11 +220,19 @@ export class GithubClient {
     this.noteRate(res);
     // A 5xx from GitHub's edge carries no scope header, so it says nothing about the token.
     if (res.status < 500) this.scopes = parseScopes(res.headers.get('x-oauth-scopes'));
-    const limited =
-      res.status === 429 ||
-      (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0');
+    const exhausted = res.headers.get('x-ratelimit-remaining') === '0';
+    const limited = res.status === 429 || (res.status === 403 && exhausted);
     if (limited) {
-      throw new ApiError('GitHub rate limit reached', 'ratelimit', res.status, this.lastRate?.resetAt);
+      const retryAfter = parseRetryAfterSec(res.headers.get('retry-after'));
+      throw new ApiError(
+        'GitHub rate limit reached',
+        'ratelimit',
+        res.status,
+        exhausted ? this.lastRate?.resetAt : undefined,
+        undefined,
+        retryAfter,
+        exhausted,
+      );
     }
     return res;
   }
@@ -185,24 +263,38 @@ export class GithubClient {
     label?: string,
   ): Promise<T> {
     const name = label ?? operationName(query);
-    const post = () => this.send('/graphql', { method: 'POST', body: JSON.stringify({ query, variables }) });
-    let res = await post();
+    const attempt = () =>
+      this.timed(undefined, name, async (signal) => {
+        const res = await this.send('/graphql', {
+          method: 'POST',
+          body: JSON.stringify({ query, variables }),
+          signal,
+        });
+        if (!res.ok) return { res, json: undefined as GraphqlResponse<T> | undefined };
+        return { res, json: (await res.json()) as GraphqlResponse<T> };
+      });
+    let { res, json } = await attempt();
     // A large search can time out at GitHub's edge. Reads retry once; mutations never do.
     if (RETRY_STATUSES.has(res.status) && !/^\s*mutation\b/.test(query)) {
       this.log(`[gh] ${name} ${res.status}, retrying`);
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-      res = await post();
+      ({ res, json } = await attempt());
     }
     if (!res.ok) throw new ApiError(`GitHub API error ${res.status}`, 'http', res.status, undefined, name);
-    const json = (await res.json()) as GraphqlResponse<T>;
-    const first = json.errors?.[0];
+    const first = json?.errors?.[0];
     if (first) {
       if (first.type === 'RATE_LIMITED') {
-        throw new ApiError('GitHub rate limit reached', 'ratelimit', 200, this.lastRate?.resetAt, name);
+        const remaining = json?.data?.rateLimit?.remaining ?? this.graphqlRate?.remaining ?? this.lastRate?.remaining;
+        const exhausted = remaining === 0;
+        const resetAt = exhausted
+          ? (json?.data?.rateLimit?.resetAt ?? this.graphqlRate?.resetAt ?? this.lastRate?.resetAt)
+          : undefined;
+        const retryAfter = parseRetryAfterSec(res.headers.get('retry-after'));
+        throw new ApiError('GitHub rate limit reached', 'ratelimit', 200, resetAt, name, retryAfter, exhausted);
       }
       throw new ApiError(first.message, 'http', 200, undefined, name);
     }
-    if (!json.data) throw new ApiError('Empty GraphQL response', 'http', 200, undefined, name);
+    if (!json?.data) throw new ApiError('Empty GraphQL response', 'http', 200, undefined, name);
     const rate = json.data.rateLimit;
     if (rate) this.graphqlRate = rate;
     this.log(formatCall({ method: 'POST', target: name, cost: rate?.cost ?? 1, cache: 'miss' }));
@@ -210,28 +302,33 @@ export class GithubClient {
   }
 
   async rest<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const res = await this.send(path, init);
-    const method = init.method ?? 'GET';
-    if (!res.ok) {
-      throw new ApiError(githubErrorText(res.status, await res.text().catch(() => '')), 'http', res.status, undefined, path);
-    }
-    this.log(formatCall({ method, target: path, cost: 1, cache: 'miss' }));
-    // Some writes (the re-run endpoints) answer with an empty body.
-    const text = await res.text();
-    return (text === '' ? undefined : JSON.parse(text)) as T;
+    return this.timed(init.signal, path, async (signal) => {
+      const res = await this.send(path, { ...init, signal });
+      const method = init.method ?? 'GET';
+      if (!res.ok) {
+        throw new ApiError(githubErrorText(res.status, await res.text().catch(() => '')), 'http', res.status, undefined, path);
+      }
+      this.log(formatCall({ method, target: path, cost: 1, cache: 'miss' }));
+      // Some writes (the re-run endpoints) answer with an empty body.
+      const text = await res.text();
+      return (text === '' ? undefined : JSON.parse(text)) as T;
+    });
   }
 
   /** GitHub's rendered HTML for `text`. The response is text, not JSON, so it is not parsed. */
   async markdown(text: string, repo: string): Promise<string> {
-    const res = await this.send('/markdown', {
-      method: 'POST',
-      body: JSON.stringify({ text, mode: 'gfm', context: repo }),
+    return this.timed(undefined, '/markdown', async (signal) => {
+      const res = await this.send('/markdown', {
+        method: 'POST',
+        body: JSON.stringify({ text, mode: 'gfm', context: repo }),
+        signal,
+      });
+      if (!res.ok) {
+        throw new ApiError(githubErrorText(res.status, await res.text().catch(() => '')), 'http', res.status);
+      }
+      this.log(formatCall({ method: 'POST', target: '/markdown', cost: 1, cache: 'miss' }));
+      return res.text();
     });
-    if (!res.ok) {
-      throw new ApiError(githubErrorText(res.status, await res.text().catch(() => '')), 'http', res.status);
-    }
-    this.log(formatCall({ method: 'POST', target: '/markdown', cost: 1, cache: 'miss' }));
-    return res.text();
   }
 
   /** Re-runs the failed jobs of a workflow run, or every job when `mode` is `all`. */
@@ -257,16 +354,18 @@ export class GithubClient {
     prev: Stored<T> | undefined,
     pick: (raw: R) => T,
   ): Promise<Stored<T>> {
-    const headers: Record<string, string> = prev?.etag ? { 'If-None-Match': prev.etag } : {};
-    const res = await this.send(path, { headers });
-    if (res.status === 304 && prev) {
-      this.log(formatCall({ method: 'GET', target: path, cost: 0, cache: 'hit' }));
-      return prev;
-    }
-    if (!res.ok) throw new ApiError(`GitHub API error ${res.status}`, 'http', res.status);
-    this.log(formatCall({ method: 'GET', target: path, cost: 1, cache: 'miss' }));
-    const etag = res.headers.get('etag') ?? undefined;
-    return { etag, body: pick((await res.json()) as R) };
+    return this.timed(undefined, path, async (signal) => {
+      const headers: Record<string, string> = prev?.etag ? { 'If-None-Match': prev.etag } : {};
+      const res = await this.send(path, { headers, signal });
+      if (res.status === 304 && prev) {
+        this.log(formatCall({ method: 'GET', target: path, cost: 0, cache: 'hit' }));
+        return prev;
+      }
+      if (!res.ok) throw new ApiError(`GitHub API error ${res.status}`, 'http', res.status);
+      this.log(formatCall({ method: 'GET', target: path, cost: 1, cache: 'miss' }));
+      const etag = res.headers.get('etag') ?? undefined;
+      return { etag, body: pick((await res.json()) as R) };
+    });
   }
 
   /**
