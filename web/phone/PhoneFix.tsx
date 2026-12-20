@@ -27,7 +27,7 @@ export function PhoneFixBot(p: BotProps) {
   });
   useEffect(() => area.current?.focus(), []);
 
-  const title = `Ask ${b.name} to fix ${checksNoun(p.count)}?`;
+  const title = `Hand to ${b.name} to fix ${checksNoun(p.count)}?`;
   const problem = commentProblem(comment, b);
 
   return (

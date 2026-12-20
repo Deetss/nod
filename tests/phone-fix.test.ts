@@ -43,7 +43,7 @@ describe('phone Fix checks row', () => {
   });
 
   it('names Bot only when Orca is absent', () => {
-    expect(row(ctx({ fix: { count: 1, orca: false } }))?.sub).toBe('1 failing. Asks Bot');
+    expect(row(ctx({ fix: { count: 1, orca: false } }))?.sub).toBe('1 failing. Hand to Bot');
   });
 
   it('is disabled offline', () => {
@@ -83,7 +83,7 @@ const button = (el: HTMLElement, label: string): HTMLButtonElement => {
   return b;
 };
 
-describe('phone Ask Bot sheet', () => {
+describe('phone Hand to Bot sheet', () => {
   const bot = (initial: string, onPost = vi.fn()) =>
     mount(
       createElement(PhoneFixBot, {
@@ -99,7 +99,7 @@ describe('phone Ask Bot sheet', () => {
   it('titles the sheet by the failing count and posts the comment', () => {
     const onPost = vi.fn();
     const el = bot('/bot fix the failing checks on this PR:', onPost);
-    expect(el.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Ask Bot to fix 2 checks?');
+    expect(el.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Hand to Bot to fix 2 checks?');
     act(() => button(el, 'Post comment').click());
     expect(onPost).toHaveBeenCalledWith('/bot fix the failing checks on this PR:');
   });

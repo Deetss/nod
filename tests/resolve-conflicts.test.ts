@@ -79,9 +79,9 @@ const menu = (fix: MenuControls) =>
 const rows = (el: HTMLElement) => [...el.querySelectorAll('[role="menuitem"]')];
 
 describe('Resolve conflicts menu', () => {
-  it('lists Dispatch with Orca then a disabled Ask Bot with its reason', () => {
+  it('lists Dispatch with Orca then a disabled Hand to Bot with its reason', () => {
     const r = rows(menu(controls()));
-    expect(r.map((i) => i.querySelector('.fix-menu-title')?.textContent)).toEqual(['Dispatch with Orca', 'Ask Bot', 'Copy for agent']);
+    expect(r.map((i) => i.querySelector('.fix-menu-title')?.textContent)).toEqual(['Dispatch with Orca', 'Hand to Bot', 'Copy for agent']);
     expect(r[2]?.getAttribute('aria-disabled')).toBeNull();
     expect(r[0]?.getAttribute('aria-disabled')).toBeNull();
     expect(r[1]?.getAttribute('aria-disabled')).toBe('true');

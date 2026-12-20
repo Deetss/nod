@@ -124,7 +124,7 @@ function FindingCard({ c, f, phone }: CardProps & { f: Finding }) {
         {c.botOn ? (
           <span className="finding-hand">
             <FindingBtn
-              label={handed ? 'Handed' : 'Hand off'}
+              label={handed ? 'Handed' : handTitle}
               cap="b"
               spent={handed}
               busy={cell.hand.s === 'busy'}
@@ -144,14 +144,22 @@ function FindingCard({ c, f, phone }: CardProps & { f: Finding }) {
           </span>
         ) : null}
         {c.canDispatch ? (
-          <FindingBtn
-            label={cell.dispatch.s === 'done' ? 'Dispatched' : 'Dispatch'}
-            cap="s"
-            spent={cell.dispatch.s === 'done'}
-            busy={cell.dispatch.s === 'busy'}
-            disabled={!c.writable}
-            onClick={() => c.dispatch(f)}
-          />
+          <>
+            <FindingBtn
+              label={cell.dispatch.s === 'done' ? 'Dispatched' : 'Dispatch with Orca'}
+              cap="s"
+              spent={cell.dispatch.s === 'done'}
+              busy={cell.dispatch.s === 'busy'}
+              disabled={!c.writable}
+              onClick={() => c.dispatch(f)}
+            />
+            <FindingBtn
+              label="Copy for agent"
+              cap="c"
+              disabled={!c.writable || !t.threadId}
+              onClick={() => c.copyPrompt(f)}
+            />
+          </>
         ) : null}
         <FindingBtn label="Reply" cap="q" disabled={!c.writable || !t.threadId} onClick={() => c.openReply(t.id, true)} />
         <FindingBtn label="Resolve" cap="x" busy={cell.resolve.s === 'busy'} disabled={!c.writable || !t.threadId} onClick={() => c.resolve(t)} />

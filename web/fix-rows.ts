@@ -55,7 +55,7 @@ export function fixRowsFor(fix: FixRowInput): FixRow[] {
     if (b.enabled) {
       rows.push({
         kind: BOT_KIND,
-        title: `Ask ${b.name}`,
+        title: `Hand to ${b.name}`,
         sub: `${b.name} cannot resolve conflicts yet. It has no git merge.`,
         disabled: true,
       });
@@ -64,23 +64,9 @@ export function fixRowsFor(fix: FixRowInput): FixRow[] {
     return rows;
   }
 
-  // Comments mode: the bot (when configured) then Orca.
+  // Comments mode: dispatch first, then bot, then Copy for agent.
   if (fix.mode === 'comments') {
     const what = fix.all ? commentsNoun(fix.count ?? 0) : 'this comment';
-    if (b.enabled) {
-      rows.push({
-        kind: BOT_KIND,
-        title: `Ask ${b.name}`,
-        sub:
-          off ??
-          (fix.busy && fix.busyKind === 'bot'
-            ? POSTING
-            : fix.all
-              ? `Posts one ${b.command} comment listing ${what}`
-              : `Posts ${b.command} asking to fix this comment`),
-        disabled: off !== undefined,
-      });
-    }
     if (fix.orca !== 'absent') {
       const unmapped = fix.orca === 'unmapped';
       rows.push({
@@ -96,19 +82,25 @@ export function fixRowsFor(fix: FixRowInput): FixRow[] {
         disabled: off !== undefined || unmapped,
       });
     }
+    if (b.enabled) {
+      rows.push({
+        kind: BOT_KIND,
+        title: `Hand to ${b.name}`,
+        sub:
+          off ??
+          (fix.busy && fix.busyKind === 'bot'
+            ? POSTING
+            : fix.all
+              ? `Posts one ${b.command} comment listing ${what}`
+              : `Posts ${b.command} asking to fix this comment`),
+        disabled: off !== undefined,
+      });
+    }
     rows.push({...COPY_ROW});
     return rows;
   }
 
-  // Checks mode: the bot (when configured) then Orca.
-  if (b.enabled) {
-    rows.push({
-      kind: BOT_KIND,
-      title: `Ask ${b.name}`,
-      sub: off ?? `Posts a ${b.command} comment on the PR`,
-      disabled: off !== undefined,
-    });
-  }
+  // Checks mode: dispatch first, then bot, then Copy for agent.
   if (fix.orca !== 'absent') {
     const unmapped = fix.orca === 'unmapped';
     rows.push({
@@ -116,6 +108,14 @@ export function fixRowsFor(fix: FixRowInput): FixRow[] {
       title: 'Dispatch with Orca',
       sub: off ?? (unmapped ? UNMAPPED : fix.workerOnly ? 'New worktree on the PR branch' : 'A new worker or an Orca bot'),
       disabled: off !== undefined || unmapped,
+    });
+  }
+  if (b.enabled) {
+    rows.push({
+      kind: BOT_KIND,
+      title: `Hand to ${b.name}`,
+      sub: off ?? `Posts a ${b.command} comment on the PR`,
+      disabled: off !== undefined,
     });
   }
   rows.push({...COPY_ROW});

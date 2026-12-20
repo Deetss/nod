@@ -17,7 +17,7 @@ import {
 } from '../shared/fix-checks';
 import { NO_ACCESS } from '../shared/pr-actions';
 import type { CheckItem, PrDetail } from '../shared/types';
-import { AskBotDialog } from '../web/FixDialogs';
+import { HandToBotDialog } from '../web/FixDialogs';
 import { FixButton } from '../web/FixMenu';
 import { DetailBody } from '../web/DetailBody';
 import { useHotkeys, type HotkeyHandlers } from '../web/hooks';
@@ -307,23 +307,23 @@ describe('Fix menu', () => {
     );
   const items = (el: HTMLElement) => [...el.querySelectorAll('[role="menuitem"]')];
 
-  it('lists Ask Bot and Dispatch with Orca', () => {
+  it('lists Dispatch with Orca then Hand to Bot', () => {
     const el = menu(controls());
     expect(items(el).map((i) => i.querySelector('.fix-menu-title')?.textContent)).toEqual([
-      'Ask Bot',
       'Dispatch with Orca',
+      'Hand to Bot',
       'Copy for agent',
     ]);
   });
 
   it('hides Dispatch with Orca when Orca is not detected', () => {
     const el = menu(controls({ orca: 'absent' }));
-    expect(items(el).map((i) => i.querySelector('.fix-menu-title')?.textContent)).toEqual(['Ask Bot', 'Copy for agent']);
+    expect(items(el).map((i) => i.querySelector('.fix-menu-title')?.textContent)).toEqual(['Hand to Bot', 'Copy for agent']);
   });
 
   it('shows Dispatch disabled when the repo is not in Orca', () => {
     const el = menu(controls({ orca: 'unmapped' }));
-    const row = items(el)[1];
+    const row = items(el)[0];
     expect(row?.getAttribute('aria-disabled')).toBe('true');
     expect(row?.textContent).toContain('Repo not in Orca');
   });
@@ -335,16 +335,16 @@ describe('Fix menu', () => {
     act(() => {
       m?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
-    expect(pick).toHaveBeenCalledWith('bot');
+    expect(pick).toHaveBeenCalledWith('dispatch');
   });
 });
 
-describe('Ask Bot dialog', () => {
+describe('Hand to Bot dialog', () => {
   const scope = failingChecks(checks);
   const dialog = (over: Record<string, unknown> = {}) => {
     const onConfirm = vi.fn();
     const el = render(
-      createElement(AskBotDialog, {
+      createElement(HandToBotDialog, {
         repo: 'acme-web',
         number: 42,
         scope,
@@ -361,7 +361,7 @@ describe('Ask Bot dialog', () => {
 
   it('prefills the template and uses the spec title', () => {
     const { el } = dialog();
-    expect(el.querySelector('.app-dialog-title')?.textContent).toBe('Ask Bot to fix 2 checks?');
+    expect(el.querySelector('.app-dialog-title')?.textContent).toBe('Hand to Bot to fix 2 checks?');
     expect(el.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe(botComment(scope, TEST_BOT));
     expect(el.textContent).toContain('Posts as you on acme-web #42. Bot starts on its own.');
   });

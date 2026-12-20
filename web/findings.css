@@ -468,7 +468,7 @@
 
 .finding-pick {
   appearance: none;
-  /* 20px, so Hand off, Dispatch, Reply and Resolve fit one row of a 317px card. */
+  /* 20px, so Hand to bot, Dispatch with Orca, Copy for agent, Reply and Resolve stay compact on the card. */
   width: 20px;
   height: 28px;
   padding: 0;

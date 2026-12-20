@@ -129,6 +129,8 @@ export interface FindingControls {
   handState: (t: ThreadItem) => HandState | undefined;
   hand: (f: Finding) => void;
   dispatch: (f: Finding) => void;
+  /** Copies the dispatch prompt for one finding to the clipboard. */
+  copyPrompt: (f: Finding) => void;
   openReply: (id: string, open: boolean) => void;
   draftReply: (id: string, text: string) => void;
   postReply: (t: ThreadItem) => void;
@@ -357,6 +359,16 @@ export function useFindings(o: Options): FindingControls | undefined {
       else patch(f.thread.id, { dispatch: { s: 'failed', message: `No Orca session linked to PR #${number}` } });
     },
     [detail, sender, writable, cell, patch],
+  );
+
+  const copyPrompt = useCallback(
+    (f: Finding) => {
+      if (!detail) return;
+      const { repo, number } = detail.summary;
+      void navigator.clipboard.writeText(dispatchText(f, repo, number));
+      notify(true, 'Prompt copied');
+    },
+    [detail, notify],
   );
 
   const onSendResult = useCallback<FindingControls['onSendResult']>(
@@ -592,6 +604,7 @@ export function useFindings(o: Options): FindingControls | undefined {
     handState,
     hand,
     dispatch,
+    copyPrompt,
     openReply,
     draftReply,
     postReply,
