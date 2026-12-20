@@ -34,6 +34,7 @@ export type ActionId =
   | 'fix-copy'
   | 'edit-title'
   | 'hand-bot'
+  | 'copy-agent'
   | 'setup-bot'
   | 'bot-retry'
   | 'bot-split'
@@ -177,7 +178,7 @@ function prItems(ctx: ActionContext): ActionItem[] {
   }
   const b = bot();
   if (ctx.fix && ctx.fix.count >= 1 && (b.enabled || ctx.fix.orca)) {
-    const how = b.enabled ? (ctx.fix.orca ? `${b.name} or Orca` : `Asks ${b.name}`) : 'Orca';
+    const how = b.enabled ? (ctx.fix.orca ? `${b.name} or Orca` : `Hand to ${b.name}`) : 'Orca';
     items.push({ id: 'fix-checks', label: 'Fix checks…', sub: `${ctx.fix.count} failing. ${how}`, opens: true });
   }
   if (ctx.prDispatch) items.push(prDispatchItem(ctx.prDispatch));
@@ -256,6 +257,7 @@ function issueItems(ctx: ActionContext): ActionItem[] {
   const b = bot();
   if (b.enabled) items.push(botItem(ctx, b));
   else items.push({ id: 'setup-bot', label: 'Set up bot', sub: 'Turn it on in Settings on the desktop' });
+  if (ctx.orcaAvailable) items.push({ id: 'copy-agent', label: 'Copy for agent', sub: 'Copies the dispatch prompt' });
   if (!ctx.assignedToViewer) items.push({ id: 'assign-me', label: 'Assign me', sub: 'Adds you as assignee' });
   items.push({ id: 'comment', label: 'Comment', sub: 'Opens the composer' });
   items.push({ id: 'new-issue', label: 'New issue', sub: `In ${ctx.repo ?? 'this repo'}`, opens: true });

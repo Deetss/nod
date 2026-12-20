@@ -294,6 +294,11 @@ export function PhoneSheets({ sheets, prs, issues, viewer, projectStatus, writes
     } else if (id === 'mark-done' || id === 'close-completed') await writes.closeIssue(ref.repo, ref.number, 'COMPLETED');
     else if (id === 'close-not-planned') await writes.closeIssue(ref.repo, ref.number, 'NOT_PLANNED');
     else if (id === 'reopen') await writes.issue({ type: 'reopen', ...ref }, 'Issue reopened');
+    else if (id === 'copy-agent') {
+      const { repo, number, title, url } = issue;
+      void navigator.clipboard.writeText(dispatchPrompt(repo, number, title, url));
+      writes.notify('Prompt copied', true);
+    }
   };
 
   const runRow = (item: ActionItem) => {

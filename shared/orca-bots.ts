@@ -122,7 +122,7 @@ export function handoffText(h: Pick<BotHandoff, 'repo' | 'number' | 'findings'>)
     return [`${i + 1}. [${SEVERITY_WORD[f.severity]}] ${quotePlace(f.path, f.line)}`, ...(url ? [`Thread: ${url}`] : []), quoteLines(f.text)].join('\n');
   });
   return [
-    `${noun(h.findings.length)} from Nod on ${h.repo}#${h.number}, unresolved. Your owner pressed Hand off to give you this job: fix each finding on the PR branch, then resolve its thread.`,
+    `${noun(h.findings.length)} from Nod on ${h.repo}#${h.number}, unresolved. Your owner handed this to a bot to give you this job: fix each finding on the PR branch, then resolve its thread.`,
     '',
     `PR: https://github.com/${h.repo}/pull/${h.number}`,
     '',

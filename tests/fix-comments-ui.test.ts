@@ -238,15 +238,19 @@ describe('ThreadCard with comment controls', () => {
     expect(labels(card([thread(1)]))[0]).toBe('Fix 1 comment');
   });
 
-  it('opens the comments menu in a portal with Bot then Orca', () => {
+  it('opens the comments menu in a portal with Orca then Bot', () => {
     const el = card([thread(1)], { menu: 'T1' });
     expect(el.querySelector('[role="menu"]')).toBeNull();
     const m = document.body.querySelector('[role="menu"]');
     expect(m?.getAttribute('aria-label')).toBe('Fix review comment');
     const rows = [...(m?.querySelectorAll('[role="menuitem"]') ?? [])];
-    expect(rows.map((r) => r.querySelector('.fix-menu-title')?.textContent)).toEqual(['Ask Bot', 'Dispatch with Orca', 'Copy for agent']);
-    expect(rows[0]?.textContent).toContain('Posts /bot asking to fix this comment');
-    expect(rows[1]?.textContent).toContain('The agent fixes this comment.');
+    expect(rows.map((r) => r.querySelector('.fix-menu-title')?.textContent)).toEqual([
+      'Dispatch with Orca',
+      'Hand to Bot',
+      'Copy for agent',
+    ]);
+    expect(rows[0]?.textContent).toContain('The agent fixes this comment.');
+    expect(rows[1]?.textContent).toContain('Posts /bot asking to fix this comment');
   });
 
   it('words the header menu for all comments', () => {
@@ -263,8 +267,8 @@ describe('ThreadCard with comment controls', () => {
     act(() => root?.unmount());
     card([thread(1)], { menu: 'T1' }, { ...orca, repos: ['x'] });
     const rows = [...document.body.querySelectorAll('[role="menuitem"]')];
-    expect(rows[1]?.getAttribute('aria-disabled')).toBe('true');
-    expect(rows[1]?.textContent).toContain('Repo not in Orca');
+    expect(rows[0]?.getAttribute('aria-disabled')).toBe('true');
+    expect(rows[0]?.textContent).toContain('Repo not in Orca');
   });
 
   it('shows Posting... on the Bot row and a spinner on the busy button only', () => {
@@ -272,9 +276,9 @@ describe('ThreadCard with comment controls', () => {
     const m = document.body.querySelector('[role="menu"]');
     expect(m?.getAttribute('aria-busy')).toBe('true');
     const rows = [...(m?.querySelectorAll('[role="menuitem"]') ?? [])];
-    expect(rows[0]?.textContent).toContain('Posting...');
-    expect(rows[0]?.querySelector('.spinner')).not.toBeNull();
-    expect(rows[1]?.querySelector('.spinner')).toBeNull();
+    expect(rows[1]?.textContent).toContain('Posting...');
+    expect(rows[1]?.querySelector('.spinner')).not.toBeNull();
+    expect(rows[0]?.querySelector('.spinner')).toBeNull();
     const btns = [...el.querySelectorAll('.fix-comment')];
     expect(btns[0]?.querySelector('.spinner')).not.toBeNull();
     expect(btns[0]?.getAttribute('aria-busy')).toBe('true');
@@ -284,8 +288,8 @@ describe('ThreadCard with comment controls', () => {
   it('shows Dispatching... on the Orca row when dispatch is picked', () => {
     card([thread(1)], { menu: 'T1', busy: true, busyKind: 'dispatch', busyScope: 'T1' });
     const rows = [...document.body.querySelectorAll('[role="menuitem"]')];
-    expect(rows[1]?.textContent).toContain('Dispatching...');
-    expect(rows[1]?.querySelector('.spinner')).not.toBeNull();
+    expect(rows[0]?.textContent).toContain('Dispatching...');
+    expect(rows[0]?.querySelector('.spinner')).not.toBeNull();
   });
 
   it('rows read Offline and are disabled when offline', () => {

@@ -12,14 +12,14 @@ type Props = Pick<FixDialogState, 'repo' | 'number' | 'scope' | 'busy' | 'close'
 };
 
 /** Confirm dialog for the bot command comment. The comment is prefilled and editable. */
-export function AskBotDialog(p: Props) {
+export function HandToBotDialog(p: Props) {
   const b = bot();
   const [comment, setComment] = useState(() => botComment(p.scope, b));
   const confirm = useRef<HTMLButtonElement>(null);
   useEffect(() => confirm.current?.focus(), []);
 
   const ref = `${repoLabel(p.repo)} #${p.number}`;
-  const title = `Ask ${b.name} to fix ${checksNoun(p.scope.length)}?`;
+  const title = `Hand to ${b.name} to fix ${checksNoun(p.scope.length)}?`;
   const problem = commentProblem(comment, b);
   const go = () => {
     if (!problem && !p.busy) p.onConfirm(comment.trim());
@@ -92,7 +92,7 @@ export function AskBotDialog(p: Props) {
 export function FixDialogs({ fix }: { fix: FixDialogState | undefined }) {
   if (!fix?.dialog) return null;
   if (fix.dialog === 'bot') {
-    return <AskBotDialog {...fix} onConfirm={fix.postComment} />;
+    return <HandToBotDialog {...fix} onConfirm={fix.postComment} />;
   }
   const { repo, number, headRef, scope } = fix;
   return (

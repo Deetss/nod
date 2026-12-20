@@ -139,7 +139,7 @@ describe('phone fix sheet rows match the desktop FixMenu', () => {
         sub: 'New worktree on the PR branch. The agent merges the base branch and resolves conflicts.',
         disabled: false,
       },
-      { title: 'Ask Bot', sub: 'Bot cannot resolve conflicts yet. It has no git merge.', disabled: true },
+      { title: 'Hand to Bot', sub: 'Bot cannot resolve conflicts yet. It has no git merge.', disabled: true },
       { title: 'Copy for agent', sub: 'Copies the prompt to paste into any agent', disabled: false },
     ]);
   });
@@ -204,7 +204,7 @@ describe('desktop FixMenu is unchanged', () => {
           sub: 'New worktree on the PR branch. The agent merges the base branch and resolves conflicts.',
           disabled: false,
         },
-        { title: 'Ask Bot', sub: 'Bot cannot resolve conflicts yet. It has no git merge.', disabled: true },
+        { title: 'Hand to Bot', sub: 'Bot cannot resolve conflicts yet. It has no git merge.', disabled: true },
         { title: 'Copy for agent', sub: 'Copies the prompt to paste into any agent', disabled: false },
       ],
     });
@@ -214,8 +214,8 @@ describe('desktop FixMenu is unchanged', () => {
     expect(menuText(controls({ mode: 'checks', orca: 'unmapped' }))).toEqual({
       label: 'Fix failing checks',
       rows: [
-        { title: 'Ask Bot', sub: 'Posts a /bot comment on the PR', disabled: false },
         { title: 'Dispatch with Orca', sub: 'Repo not in Orca', disabled: true },
+        { title: 'Hand to Bot', sub: 'Posts a /bot comment on the PR', disabled: false },
         { title: 'Copy for agent', sub: 'Copies the prompt to paste into any agent', disabled: false },
       ],
     });
@@ -223,8 +223,8 @@ describe('desktop FixMenu is unchanged', () => {
 
   it('comments menu, busy dispatching', () => {
     expect(menuText(controls({ mode: 'comments', all: true, count: 3, busy: true, busyKind: 'dispatch' })).rows).toEqual([
-      { title: 'Ask Bot', sub: 'Posts one /bot comment listing 3 comments', disabled: false },
       { title: 'Dispatch with Orca', sub: 'Dispatching...', disabled: false },
+      { title: 'Hand to Bot', sub: 'Posts one /bot comment listing 3 comments', disabled: false },
       { title: 'Copy for agent', sub: 'Copies the prompt to paste into any agent', disabled: false },
     ]);
   });
@@ -263,7 +263,7 @@ describe('phone fix sheet from the PR Overview', () => {
     act(() => button(el, 'Conflicts with').click());
     const sheet = el.querySelector('[role="dialog"][aria-label="Resolve conflicts"]');
     expect(sheet).not.toBeNull();
-    expect(button(sheet!, 'Ask Bot').disabled).toBe(true);
+    expect(button(sheet!, 'Hand to Bot').disabled).toBe(true);
     expect(button(sheet!, 'Resolve on GitHub')).toBeTruthy();
 
     act(() => button(sheet!, 'Dispatch with Orca').click());
@@ -325,7 +325,7 @@ describe('phone fix sheet from the PR Overview', () => {
     const el = await openOverview();
     act(() => button(el, 'Conflicts with').click());
     const sheet = el.querySelector('[role="dialog"][aria-label="Resolve conflicts"]')!;
-    expect([...sheet.querySelectorAll('.ph-arow-title')].map((t) => t.textContent)).toEqual(['Ask Bot', 'Copy for agent', 'Resolve on GitHub']);
+    expect([...sheet.querySelectorAll('.ph-arow-title')].map((t) => t.textContent)).toEqual(['Hand to Bot', 'Copy for agent', 'Resolve on GitHub']);
   });
 
   it('the More sheet lists Fix conflicts… and opens the same sheet', async () => {

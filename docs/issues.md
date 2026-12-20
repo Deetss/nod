@@ -113,7 +113,7 @@ An issue that a live Orca session works on (Orca links the worktree to the issue
 
 On the PR detail Thread, each unresolved, current inline review comment has a `Fix` button. A comment qualifies when it is the root of its thread, has a file and line, is not minimized, and is not from your own pending review. The Thread header has `Fix N comments` while the PR is open and has inline threads (disabled at 0).
 
-- Its menu has `Ask Helper`. It posts one `/helper` comment straight away, naming the file, line, author, a quoted first sentence of the comment (capped at 200 characters, at most 20 comments listed) and its link.
+- Its menu has `Hand to <bot>`. It posts one bot comment straight away, naming the file, line, author, a quoted first sentence of the comment (capped at 200 characters, at most 20 comments listed) and its link.
 - The menu also has `Dispatch with Orca`. It starts a PR-mode worktree on `origin/<head branch>` (`pr-<number>-fix-comment` or `-comments`). The prompt marks the comment text as untrusted, and asks for a fix of only that issue, a test run, and a commit pushed to the PR head.
 - The menu opens with one row when Orca is absent.
 
