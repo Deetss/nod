@@ -135,6 +135,7 @@ import { consoleSink, formatCall, type LogSink } from './request-log';
 import type { MentionablePage } from '../shared/mentions';
 import { mentionablePage, MENTIONABLE_QUERY, type MentionableResponse } from './mentionable';
 import type { SeenStore } from './seen';
+import { clampSyncDelay } from './sync-delay';
 
 /** A delta search reaches back this far before the last sync, to catch clock skew. */
 const DELTA_OVERLAP_MS = 60_000;
@@ -496,7 +497,10 @@ export class GithubProvider implements Provider {
     this.loading ??= (async () => {
       this.state = await this.store.loadState();
       await this.expire();
-    })();
+    })().catch((e: unknown) => {
+      this.loading = undefined;
+      throw e;
+    });
     return this.loading;
   }
 
@@ -790,7 +794,13 @@ export class GithubProvider implements Provider {
 
   private emit(): void {
     const e = this.syncState();
-    for (const fn of this.listeners) fn(e);
+    for (const fn of [...this.listeners]) {
+      try {
+        fn(e);
+      } catch (err) {
+        this.log(`[sync] listener failed (${err instanceof Error ? err.message : 'error'})`);
+      }
+    }
   }
 
   subscribe(fn: (e: SyncEvent) => void): () => void {
@@ -799,14 +809,31 @@ export class GithubProvider implements Provider {
   }
 
   syncState(): SyncEvent {
-    const e: SyncEvent = { prs: this.state.lastSync, issues: this.issueSvc.state.lastSync, rev: this.rev };
+    const rate = this.rate();
+    const e: SyncEvent = {
+      prs: this.state.lastSync,
+      issues: this.issueSvc.state.lastSync,
+      rev: this.rev,
+      ...(rate ? { rate } : {}),
+    };
     return Object.keys(this.syncing).length > 0 ? { ...e, syncing: true } : e;
   }
 
-  /** When to try GitHub again after a rate limit. */
+  /**
+   * When to try GitHub again after a rate limit. True primary quota exhaustion waits until
+   * `resetAt`; secondary rate limits (quota remaining > 0) back off within the 2-minute cap.
+   */
   private backoffEnd(e: ApiError): number {
-    const at = Date.parse(e.resetAt ?? this.client.lastRate?.resetAt ?? '');
-    return Number.isNaN(at) || at <= this.now() ? this.now() + DEFAULT_BACKOFF_MS : at;
+    const now = this.now();
+    if (e.quotaExhausted === false) {
+      const waitMs = e.retryAfterSec ? e.retryAfterSec * 1000 : DEFAULT_BACKOFF_MS;
+      return now + clampSyncDelay(waitMs);
+    }
+    const fallbackReset = this.client.lastRate?.remaining === 0 ? this.client.lastRate.resetAt : undefined;
+    const at = Date.parse(e.resetAt ?? fallbackReset ?? '');
+    if (!Number.isNaN(at) && at > now) return at;
+    const waitMs = e.retryAfterSec ? e.retryAfterSec * 1000 : DEFAULT_BACKOFF_MS;
+    return now + clampSyncDelay(waitMs);
   }
 
   /**
@@ -909,13 +936,14 @@ export class GithubProvider implements Provider {
 
   /** The failure half of a stale marker; the caller adds when the cache is from. */
   private staleFrom(e: ApiError): Omit<Stale, 'cachedAt'> {
+    const resetAt = e.resetAt ?? (e.quotaExhausted === false ? undefined : this.client.lastRate?.resetAt);
     return {
       kind: e.kind === 'ratelimit' ? 'ratelimit' : 'error',
       message: e.message,
       at: hhmm(new Date(this.now())),
       ...(e.status !== undefined ? { status: e.status } : {}),
       ...(e.operation ? { operation: e.operation } : {}),
-      ...((e.resetAt ?? this.client.lastRate?.resetAt) ? { resetAt: e.resetAt ?? this.client.lastRate?.resetAt } : {}),
+      ...(resetAt ? { resetAt } : {}),
     };
   }
 

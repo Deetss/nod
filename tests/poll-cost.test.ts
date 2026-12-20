@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { ApiError, type GithubClient } from '../server/github-client';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError, GithubClient, parseRetryAfterSec } from '../server/github-client';
 import { GithubProvider } from '../server/github-provider';
 import { EMPTY_STATE } from '../server/inbox-state';
 import { IssueCache } from '../server/issue-cache';
@@ -219,6 +219,98 @@ describe('rate limit backoff', () => {
     expect(m.calls.length).toBe(before + 1);
     expect((await provider.inbox(undefined, 'none')).stale).toBeUndefined();
   });
+
+  it('caps secondary rate limit backoff at 2 minutes when quota remains', async () => {
+    let limited = false;
+    const m = mockClient({
+      poll: () => {
+        if (limited) {
+          // Secondary 429 with 4,831 remaining and a 10-minute Retry-After must still cap at 2m.
+          throw new ApiError('GitHub rate limit reached', 'ratelimit', 429, undefined, 'Poll:delta', 600, false);
+        }
+        return quietPoll;
+      },
+    });
+    const { provider, loop, advance } = setup(m.client);
+    await loop.tick();
+    advance(MINUTE);
+    limited = true;
+    await loop.tick();
+    const before = m.calls.length;
+
+    // Still backed off at 1 minute.
+    advance(MINUTE);
+    await loop.tick();
+    expect(m.calls.length).toBe(before);
+
+    // Resumes at 2 minutes (120s), not 10 minutes or hourly resetAt.
+    limited = false;
+    advance(MINUTE);
+    await loop.tick();
+    expect(m.calls.length).toBe(before + 1);
+    expect((await provider.inbox(undefined, 'none')).stale).toBeUndefined();
+  });
+
+  it('aborts a hung GithubClient fetch on timeout and lets the next sync recover', async () => {
+    vi.useFakeTimers();
+    try {
+      let attempt = 0;
+      const resetEpoch = Math.floor((START + 14 * MINUTE) / 1000);
+      const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+        attempt += 1;
+        if (attempt === 1) {
+          return new Promise<Response>(() => undefined);
+        }
+        expect(init?.signal?.aborted).toBe(false);
+        return new Response(JSON.stringify({ data: { viewer, rateLimit: rate, search: NO_PAGE } }), {
+          status: 200,
+          headers: {
+            'x-ratelimit-limit': '5000',
+            'x-ratelimit-remaining': '4831',
+            'x-ratelimit-reset': String(resetEpoch),
+          },
+        });
+      }) as unknown as typeof fetch;
+
+      const gh = new GithubClient('t', fetchImpl, () => undefined, 5_000);
+      const pending = gh.graphql(INBOX_QUERY, { q: 'is:open', after: null }, 'InboxSync:full').catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(5_000);
+      const err = await pending;
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).kind).toBe('network');
+      expect((err as ApiError).message).toContain('timed out');
+
+      // Subsequent call succeeds cleanly; in-flight map was cleared by finally.
+      const next = await gh.graphql<{ viewer: { login: string } }>(INBOX_QUERY, { q: 'is:open', after: null }, 'InboxSync:full');
+      expect(next.viewer.login).toBe('me');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('marks HTTP 429 with remaining > 0 as non-exhausted and parses Retry-After', async () => {
+    const resetEpoch = Math.floor((START + 30 * MINUTE) / 1000);
+    const fetchImpl = (async () =>
+      new Response('secondary limit', {
+        status: 429,
+        headers: {
+          'x-ratelimit-limit': '5000',
+          'x-ratelimit-remaining': '4831',
+          'x-ratelimit-reset': String(resetEpoch),
+          'retry-after': '90',
+        },
+      })) as unknown as typeof fetch;
+    const gh = new GithubClient('t', fetchImpl, () => undefined);
+    const err = await gh.graphql('query { viewer { login } }', {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    const apiErr = err as ApiError;
+    expect(apiErr.kind).toBe('ratelimit');
+    expect(apiErr.quotaExhausted).toBe(false);
+    expect(apiErr.resetAt).toBeUndefined();
+    expect(apiErr.retryAfterSec).toBe(90);
+    expect(parseRetryAfterSec('45')).toBe(45);
+    expect(parseRetryAfterSec('0')).toBeUndefined();
+  });
 });
 
 describe('sync keyed by mode', () => {
@@ -277,12 +369,12 @@ describe('own PRs with CI running', () => {
 });
 
 describe('rev', () => {
-  it('a quiet poll keeps rev and sends one end notice', async () => {
+  it('a quiet poll keeps rev, carries rate, and sends one end notice', async () => {
     const m = mockClient();
     const { provider, advance } = setup(m.client);
     await provider.poll('delta');
     const first = await provider.inbox(undefined, 'none');
-    const events: { syncing?: boolean }[] = [];
+    const events: { syncing?: boolean; rate?: { remaining: number } }[] = [];
     provider.subscribe((e) => events.push(e));
     advance(MINUTE);
     await provider.poll('delta');
@@ -292,6 +384,27 @@ describe('rev', () => {
     expect(events).toHaveLength(2);
     expect(events.filter((e) => e.syncing)).toHaveLength(1);
     expect(events.filter((e) => !e.syncing)).toHaveLength(1);
+    expect(events[1]?.rate?.remaining).toBe(4999);
+  });
+
+  it('delivers updated timestamps to every connected device even if one subscriber throws', async () => {
+    const m = mockClient();
+    const { provider, advance } = setup(m.client);
+    await provider.poll('delta');
+    const deviceA: number[] = [];
+    const deviceB: number[] = [];
+    provider.subscribe((e) => {
+      if (!e.syncing) deviceA.push(e.prs);
+      throw new Error('broken stream');
+    });
+    provider.subscribe((e) => {
+      if (!e.syncing) deviceB.push(e.prs);
+    });
+    advance(MINUTE);
+    await provider.poll('delta');
+    expect(deviceA).toHaveLength(1);
+    expect(deviceB).toEqual(deviceA);
+    expect(deviceB[0]).toBe(START + MINUTE);
   });
 
   it('a changed poll moves rev', async () => {

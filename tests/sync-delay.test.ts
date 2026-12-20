@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { budgetFactor, nextDelay } from '../server/sync-delay';
+import { budgetFactor, clampSyncDelay, MAX_SYNC_DELAY_MS, MIN_DELAY_MS, nextDelay, syncDelay } from '../server/sync-delay';
 
 describe('nextDelay', () => {
   it('steps up through 10, 15, 20, 30 while nothing changes', () => {
@@ -39,5 +39,20 @@ describe('budgetFactor', () => {
     expect(budgetFactor(100, undefined)).toBe(1);
     expect(budgetFactor(undefined, 5000)).toBe(1);
     expect(budgetFactor(0, 0)).toBe(1);
+  });
+});
+
+describe('MAX_SYNC_DELAY_MS cap', () => {
+  it('caps all clamped and stretched delays at 2 minutes (120,000 ms)', () => {
+    expect(MAX_SYNC_DELAY_MS).toBe(120_000);
+    expect(clampSyncDelay(120_000)).toBe(120_000);
+    expect(clampSyncDelay(14 * 60_000)).toBe(120_000);
+    expect(clampSyncDelay(Number.POSITIVE_INFINITY)).toBe(MIN_DELAY_MS);
+    expect(clampSyncDelay(Number.NaN)).toBe(MIN_DELAY_MS);
+    expect(clampSyncDelay(-1000)).toBe(MIN_DELAY_MS);
+
+    expect(syncDelay(30_000, 500, 5000)).toBe(120_000);
+    expect(syncDelay(60_000, 500, 5000)).toBe(120_000);
+    expect(syncDelay(300_000, 5000, 5000)).toBe(120_000);
   });
 });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RateInfo } from '../shared/types';
+import { MAX_SYNC_DELAY_MS } from '../server/sync-delay';
 import { SyncLoop } from '../server/sync-loop';
 
 function setup(budget: () => RateInfo | undefined = () => undefined) {
@@ -94,5 +95,104 @@ describe('SyncLoop', () => {
     loop.stop();
     await vi.advanceTimersByTimeAsync(600_000);
     expect(poll).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps stretched quiet polls at 2 minutes under low budget', async () => {
+    const { loop, times } = setup(() => ({ limit: 5000, remaining: 500, resetAt: '' }));
+    loop.start();
+    await vi.advanceTimersByTimeAsync(600_000);
+    loop.stop();
+    const g = gaps(times);
+    expect(g.slice(0, 5)).toEqual([40_000, 60_000, 80_000, 120_000, 120_000]);
+    expect(Math.max(...g)).toBeLessThanOrEqual(MAX_SYNC_DELAY_MS);
+  });
+
+  it('recovers from a hung poll via timeout without stopping the scheduler', async () => {
+    let attempt = 0;
+    const times: number[] = [];
+    const logs: string[] = [];
+    const poll = vi.fn(() => {
+      attempt += 1;
+      times.push(Date.now());
+      if (attempt === 1) return new Promise<{ changed: boolean }>(() => undefined);
+      return Promise.resolve({ changed: false });
+    });
+    const loop = new SyncLoop({ poll, budget: () => undefined }, (line) => logs.push(line), {
+      pollTimeoutMs: 5_000,
+    });
+    loop.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(loop.failures).toBe(1);
+    expect(logs[0]).toContain('timed out');
+    // Next poll runs after MIN_DELAY_MS (10s) and clears failures.
+    await vi.advanceTimersByTimeAsync(10_000);
+    loop.stop();
+    expect(poll).toHaveBeenCalledTimes(2);
+    expect(loop.failures).toBe(0);
+    expect((times[1] ?? 0) - (times[0] ?? 0)).toBe(15_000);
+  });
+
+  it('trims the post-timeout wait so start-to-start gap stays within 2 minutes', async () => {
+    let attempt = 0;
+    const times: number[] = [];
+    const poll = vi.fn(() => {
+      attempt += 1;
+      times.push(Date.now());
+      if (attempt === 5) return new Promise<{ changed: boolean }>(() => undefined);
+      return Promise.resolve({ changed: false });
+    });
+    // Low budget stretches 30s -> 120s; a 90s hung poll must leave at most 30s wait.
+    const loop = new SyncLoop(
+      { poll, budget: () => ({ limit: 5000, remaining: 500, resetAt: '' }) },
+      () => undefined,
+      { pollTimeoutMs: 90_000 },
+    );
+    loop.start();
+    await vi.advanceTimersByTimeAsync(450_000);
+    loop.stop();
+    const g = gaps(times);
+    expect(g.length).toBeGreaterThanOrEqual(5);
+    expect(Math.max(...g)).toBeLessThanOrEqual(MAX_SYNC_DELAY_MS);
+  });
+
+  it('recovers within 30 s when the wall clock jumps forward across sleep/wake', async () => {
+    let offset = 0;
+    const now = () => Date.now() + offset;
+    const times: number[] = [];
+    const poll = vi.fn(async () => {
+      times.push(now());
+      return { changed: false };
+    });
+    // Stretch waits to 40s, 60s, 80s, 120s.
+    const loop = new SyncLoop(
+      { poll, budget: () => ({ limit: 5000, remaining: 500, resetAt: '' }) },
+      () => undefined,
+      { now },
+    );
+    loop.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(poll).toHaveBeenCalledTimes(1);
+    // Simulate a 14-minute system suspend right after scheduling the 40s wait.
+    offset = 14 * 60_000;
+    await vi.advanceTimersByTimeAsync(30_000);
+    loop.stop();
+    expect(poll).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps scheduling if budget() throws unexpectedly', async () => {
+    const poll = vi.fn(async () => ({ changed: false }));
+    const loop = new SyncLoop(
+      {
+        poll,
+        budget: () => {
+          throw new Error('bad budget');
+        },
+      },
+      () => undefined,
+    );
+    loop.start();
+    await vi.advanceTimersByTimeAsync(30_000);
+    loop.stop();
+    expect(poll.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });
