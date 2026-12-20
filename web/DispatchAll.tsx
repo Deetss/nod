@@ -10,6 +10,9 @@ import { HostFallback, HostTag, NewWorktreeRow, OfflineNote, useWorktreeHost, ty
 import { Row } from './orca/SessionPicker';
 import { Btn, KeyCap } from './ui';
 import type { BulkRow, DispatchAllView, DispatchTarget } from './useFindings';
+import { DispatchModeSwitch, BotSelect, type DispatchMode } from './orca/DispatchMode';
+import { useOrcaBotChoices } from './orca/useDispatchTargets';
+import type { TargetOption } from '../shared/orca-bots';
 
 export interface DispatchAllProps {
   v: DispatchAllView;
@@ -18,6 +21,8 @@ export interface DispatchAllProps {
   onRebuild: () => void;
   onCancel: () => void;
   onConfirm: (target: DispatchTarget) => void;
+  /** Bot handoff: mails findings to an Orca bot instead of starting a worktree. */
+  onHandoff?: (bot: string, prompt: string, clientId?: string) => void;
 }
 
 export const dispatchAllTitle = (n: number): string => `Dispatch ${n} finding${n === 1 ? '' : 's'} to Orca`;
@@ -82,7 +87,7 @@ export function StaleLine({ onRebuild }: { onRebuild: () => void }) {
 type Candidate = { s: SessionView; kind: 'related' | 'possible' };
 
 /** The desktop confirm for Dispatch all: ticked findings, the target, and one editable prompt. */
-export function DispatchAllDialog({ v, onToggle, onEdit, onRebuild, onCancel, onConfirm }: DispatchAllProps) {
+export function DispatchAllDialog({ v, onToggle, onEdit, onRebuild, onCancel, onConfirm, onHandoff }: DispatchAllProps) {
   const { offer, busy, repo, number } = v;
   const n = v.rows.filter((r) => r.checked).length;
   const candidates: Candidate[] = [
@@ -95,13 +100,31 @@ export function DispatchAllDialog({ v, onToggle, onEdit, onRebuild, onCancel, on
   const f = useDispatchFields(offer.agents, `pr-${number}-findings`);
   const primary = useRef<HTMLButtonElement>(null);
 
+  // --- Uniform mode switch (New worker | Orca bot) ---
+  const [mode, setMode] = useState<DispatchMode>('worker');
+  const botOptions: readonly TargetOption[] = useOrcaBotChoices(mode === 'bot').options;
+  const pickable = botOptions.filter((o) => !o.paused);
+  const [botKey, setBotKey] = useState<string>();
+  const bot = pickable.find((o) => o.key === botKey);
+  const handTo = mode === 'bot' && bot?.target.kind === 'orca' ? bot.target : undefined;
+  const modeSwitch = (
+    <DispatchModeSwitch
+      mode={mode}
+      botsOff={pickable.length === 0}
+      disabled={busy}
+      onMode={setMode}
+    />
+  );
+
   // With paired hosts or an idle worktree, the list ends with the idle worktree, then a New worktree row.
   const { idle } = offer;
   const path = offer.single && !changing ? 'session' : candidates.length > 0 || wh.multi || idle ? 'pick' : 'worktree';
   const worktree = path === 'worktree' || (path === 'pick' && pick >= candidates.length);
   const reusing = idle !== undefined && path === 'pick' && pick === candidates.length;
   const over = v.text.length > DISPATCH_ALL_MAX;
-  const ready = n > 0 && !over && v.text.trim() !== '' && (!worktree || (reusing ? f.m.choice.valid : f.valid));
+  const ready = mode === 'bot'
+    ? handTo !== undefined && v.text.trim() !== '' && n > 0 && !over
+    : n > 0 && !over && v.text.trim() !== '' && (!worktree || (reusing ? f.m.choice.valid : f.valid));
   const failed = v.error !== undefined && !busy;
 
   const target = (): DispatchTarget | undefined => {
@@ -113,6 +136,13 @@ export function DispatchAllDialog({ v, onToggle, onEdit, onRebuild, onCancel, on
     return { kind: 'worktree', request: { ...base, ...(wh.multi ? { host: wh.host } : {}), ...(idle ? { newWorktree: true } : {}) } };
   };
   const go = (): void => {
+    if (!ready) return;
+    if (handTo && mode === 'bot') {
+      // Bot handoff: send findings to Orca bot
+      onHandoff?.(bot?.label ?? handTo.name, v.text, handTo.clientId);
+      return;
+    }
+    // Worker mode: existing dispatch logic
     const t = busy || !ready ? undefined : target();
     if (t) onConfirm(t);
   };
@@ -184,6 +214,15 @@ export function DispatchAllDialog({ v, onToggle, onEdit, onRebuild, onCancel, on
             <span className="field-label">{path === 'worktree' ? 'Dispatch to' : 'Send to'}</span>
             {path === 'pick' ? <span className="muted small">{`${offer.related.length} related, ${offer.possible.length} possible`}</span> : null}
           </div>
+          {modeSwitch}
+          {handTo && bot ? (
+            <BotSelect
+              options={botOptions}
+              value={botKey}
+              disabled={busy}
+              onPick={setBotKey}
+            />
+          ) : null}
           {path === 'session' && offer.single ? (
             <div className="dispatch-all-session" aria-label={`Session ${offer.single.name}`}>
               <span className="ph-fit-dot" aria-hidden="true" />

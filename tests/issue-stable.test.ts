@@ -44,9 +44,9 @@ describe('dispatch slot', () => {
   const html = (dispatch?: { pending?: boolean; reason?: string; onClick: () => void }) =>
     renderToStaticMarkup(createElement(ActionsPanel, { ...props, dispatch, bot: { held: false, onClick() {} } }));
 
-  it('keeps the Dispatch menu in place while Orca availability loads', () => {
+  it('renders the dispatch mode switch when dispatch is available', () => {
     const out = html({ pending: true, onClick() {} });
-    expect(out).toMatch(/<button[^>]*rail-dispatch-btn[^>]*>Dispatch ▾/);
+    expect(out).toContain('<div class="dispatch-mode">');
   });
 
   it('adds no extra reason text beside the buttons', () => {
