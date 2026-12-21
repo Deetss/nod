@@ -1,4 +1,4 @@
-import { hubStatusFrom, parseHubUrl, type HubStatus } from '../shared/hub';
+import { hubStatusFrom, pairTarget, parseHubUrl, type HubStatus } from '../shared/hub';
 
 /** No Electron import here, so the attach decision is testable in Node. */
 
@@ -101,4 +101,30 @@ export function isOrigin(raw: string | undefined, origin: string): boolean {
   } catch {
     return false;
   }
+}
+
+export type HubCommand = { kind: 'off' } | { kind: 'link'; hubUrl: string; pairUrl: string } | { kind: 'error'; error: string };
+
+export const HUB_USAGE = 'Usage: nod hub <pairing link> | nod hub off';
+
+/**
+ * Reads `nod hub <pairing link>` or `nod hub off` from Electron's argv. Chromium may move
+ * switches ahead of the words, so switches are skipped. No `hub` word means no command.
+ */
+export function hubCommand(argv: readonly string[]): HubCommand | undefined {
+  const words = argv.slice(1).filter((a) => !a.startsWith('-'));
+  if (words[0] !== 'hub') return undefined;
+  const [, arg, ...extra] = words;
+  if (arg === undefined || extra.length > 0) return { kind: 'error', error: HUB_USAGE };
+  if (arg === 'off') return { kind: 'off' };
+  let origin: string;
+  try {
+    origin = new URL(arg).origin;
+  } catch {
+    return { kind: 'error', error: HUB_USAGE };
+  }
+  const hub = parseHubUrl(origin);
+  if (!hub.ok) return { kind: 'error', error: hub.error };
+  const target = pairTarget(hub.url, arg);
+  return target.ok ? { kind: 'link', hubUrl: hub.url, pairUrl: target.url } : { kind: 'error', error: target.error };
 }

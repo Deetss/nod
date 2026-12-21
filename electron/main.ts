@@ -42,7 +42,9 @@ import { pushSeen } from './seen-push';
 import {
   chooseStart,
   frameNavigationAllowed,
+  hubCommand,
   ipcAllowed,
+  type HubCommand,
   isOrigin,
   permissionAllowed,
   probeHub,
@@ -81,6 +83,7 @@ const FIXTURES = process.argv.includes('--fixtures') || appEnv('FIXTURES') === '
 const SERVICE = process.argv.includes('--serve');
 /** `nod update`, `nod pair`, `nod settings`: ask the running server, print the answer and exit. */
 const CLI = cliCommand(process.argv);
+const HUB_CMD = hubCommand(process.argv);
 /** `nod --local`: ignore the Hub URL for this run, so Settings > Hub can change or clear it. */
 const LOCAL = process.argv.includes('--local');
 const DEFAULT_SIZE = { width: 1500, height: 900 };
@@ -426,6 +429,32 @@ function attachToHub(): void {
   show(hubUrl);
 }
 
+/** Runs `nod hub off` or `nod hub <link>` on a window that already exists. */
+async function applyHubCommand(cmd: HubCommand): Promise<void> {
+  if (cmd.kind === 'error' || !win) return;
+  showWindow();
+  watch?.stop();
+  watch = undefined;
+  hubDown = false;
+  if (cmd.kind === 'off') {
+    hubUrl = '';
+    await writeJson(userFile('hub.json'), { hubUrl });
+    if (onHub) {
+      origin = await ensureLocal();
+      onHub = false;
+      show(origin);
+    }
+    return;
+  }
+  hubUrl = cmd.hubUrl;
+  await writeJson(userFile('hub.json'), { hubUrl });
+  if (!(await openPairWindow(win, cmd.pairUrl, hubUrl))) return;
+  // The page moving to `/` is only a hint; the hub itself must name this desktop's role.
+  const status = await probeHub(hubUrl, sessionFetch);
+  if (status.state === 'paired') attachToHub();
+  else console.error(`[hub] ${hubUrl} did not accept this desktop. Try a new link.`);
+}
+
 const hubView = (): HubView => ({ url: hubUrl, attached: onHub, down: hubDown });
 
 function registerHubIpc(): void {
@@ -571,13 +600,22 @@ async function runCommand(command: CliCommand): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  if (HUB_CMD?.kind === 'error') {
+    console.error(HUB_CMD.error);
+    app.exit(1);
+    return;
+  }
   if (CLI) return runCommand(CLI);
   if (SERVICE) return runService();
   if (!SMOKE && !app.requestSingleInstanceLock()) {
     app.quit();
     return;
   }
-  app.on('second-instance', showWindow);
+  app.on('second-instance', (_event, argv) => {
+    const cmd = hubCommand(argv);
+    if (cmd) void applyHubCommand(cmd);
+    else showWindow();
+  });
   app.on('before-quit', () => {
     quitting = true;
   });
@@ -588,6 +626,13 @@ async function main(): Promise<void> {
   settings = parseSettings(await readJson(userFile('notify-settings.json'))) ?? DEFAULT_SETTINGS;
   phoneAccess = readPhoneSetting(await readJson(userFile('app-settings.json')));
   hubUrl = readHubSetting(await readJson(userFile('hub.json')));
+  if (HUB_CMD?.kind === 'off') {
+    hubUrl = '';
+    await writeJson(userFile('hub.json'), { hubUrl });
+  } else if (HUB_CMD?.kind === 'link') {
+    hubUrl = HUB_CMD.hubUrl;
+    await writeJson(userFile('hub.json'), { hubUrl });
+  }
   registerIpc();
   registerHubIpc();
   const start = SMOKE || LOCAL ? { mode: 'local' as const } : await chooseStart(hubUrl, (o) => probeHub(o, sessionFetch));
@@ -608,6 +653,7 @@ async function main(): Promise<void> {
 
   buildMenu();
   win = await createWindow();
+  if (HUB_CMD?.kind === 'link') await applyHubCommand(HUB_CMD);
 
   if (SMOKE) {
     await smoke();
