@@ -60,7 +60,17 @@ function WorkspaceHeader({ pr, detail, access, disabled, bypass, onAction, onCha
             >
               Approve
             </button>
-            <MenuButton label={<>Review{drafts > 0 ? ` (${drafts})` : ''} ▾</>} title="Request changes (r), comment (c) and pending comments">
+            <MenuButton
+              label={<>Review{drafts > 0 ? ` (${drafts})` : ''} ▾</>}
+              title="Request changes (r), comment (c) and pending comments"
+              extra={
+                detail && drafts > 0 ? (
+                  <div className="ws-menu-drafts">
+                    <PendingDrafts detail={detail} disabled={off} onChanged={onChanged} />
+                  </div>
+                ) : null
+              }
+            >
               {(close) => (
                 <>
                   <MenuItem keyHint="r" disabled={off || own} title={own ? OWN_PR_HINT : undefined} onClick={() => (close(), onAction('request'))}>
@@ -69,11 +79,6 @@ function WorkspaceHeader({ pr, detail, access, disabled, bypass, onAction, onCha
                   <MenuItem keyHint="c" disabled={off} onClick={() => (close(), onAction('comment'))}>
                     Comment
                   </MenuItem>
-                  {detail && drafts > 0 ? (
-                    <div className="ws-menu-drafts">
-                      <PendingDrafts detail={detail} disabled={off} onChanged={onChanged} />
-                    </div>
-                  ) : null}
                 </>
               )}
             </MenuButton>
