@@ -324,43 +324,13 @@ html[data-density] .row.row-2line .dot {
   padding: 0;
   justify-content: center;
 }
-.ws-menu {
-  position: relative;
-}
 .ws-menu-pop {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 4px);
-  right: 0;
   min-width: 240px;
   padding: 4px 0;
   background: var(--bgColor-muted);
   border: 1px solid var(--borderColor-default);
   border-radius: 8px;
   box-shadow: var(--shadow-floating-small, 0 8px 24px rgb(0 0 0 / 0.3));
-}
-.ws-menu-item {
-  width: 100%;
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 12px;
-  background: transparent;
-  border: 0;
-  color: var(--fgColor-default);
-  font: 400 14px/20px var(--fontStack-system);
-  text-align: left;
-  cursor: pointer;
-}
-.ws-menu-item:hover:not(:disabled),
-.ws-menu-item:focus-visible {
-  background: var(--bgColor-neutral-muted);
-}
-.ws-menu-item:disabled {
-  color: var(--fgColor-muted);
-  cursor: default;
 }
 .ws-menu-drafts {
   width: 420px;
@@ -1003,10 +973,6 @@ html[data-density] .isidebar-scroll {
   margin-top: 8px;
   padding-top: 20px;
   border-top: 1px solid var(--borderColor-hairline);
-}
-.rail-dispatch .ws-menu-pop {
-  left: 0;
-  right: auto;
 }
 .rail-note {
   margin: 12px 0 0;

@@ -50,7 +50,7 @@ A throwaway page rendered Button (default, primary, danger, small), Label (four 
 
 1. Add the dependency, the theme bridge and the focus and disabled overrides. No visible change.
 2. Dialogs (27). Biggest accessibility win: focus trap, Escape, scroll lock now hand-rolled in `useFocusTrap`.
-3. Menus (5), then Checkbox.
+3. Menus (5), then Checkbox. MenuButton users on Primer ActionMenu are done.
 4. Button and Label, last, since they carry the key-hint and colour-only rules.
 
 Each stage is its own PR with before and after screenshots. The phone icon set and phone layouts are out of scope until the desktop stages land.
