@@ -10,9 +10,6 @@ import { assignMe } from './issue-utils';
 import { Avatar, Card, LabelChip, PrIcon, StatusChip } from './parts';
 import { repoLabel } from '../repo-label';
 import { useIssueSessions } from '../orca/OrcaContext';
-import { DispatchModeSwitch, BotSelect } from '../orca/DispatchMode';
-import type { TargetOption } from '../../shared/orca-bots';
-import { MenuButton, MenuItem } from '../MenuButton';
 
 interface CardsProps {
   detail: IssueDetail;
@@ -187,26 +184,6 @@ interface ActionsProps {
   onSetupBot?: () => void;
   /** Which existing buttons take the primary style for the bot's verdict. */
   emphasis?: Emphasis;
-  /** Dispatch mode: 'worker' or 'bot'. Remembered per browser. */
-  dispatchMode?: 'worker' | 'bot';
-  /** Callback when dispatch mode changes. */
-  onMode?: (mode: 'worker' | 'bot') => void;
-  /** Available bot options, loaded when mode is 'bot'. */
-  botOptions?: readonly TargetOption[];
-  /** Key of the currently picked bot. */
-  botKey?: string;
-  /** Set the picked bot key. */
-  onPick?: (key: string) => void;
-  /** Whether bots are available for picking. */
-  botsAvailable?: boolean;
-  /** Whether the dispatch is busy (fields locked). */
-  busy?: boolean;
-  /** Copy prompt action. */
-  copyPrompt?: () => void;
-  /** Whether copy button should be shown. */
-  copyAvailable?: boolean;
-  /** Live Orca session id, shown as a note. */
-  liveSession?: number;
 }
 
 interface EditLinkProps {
@@ -314,59 +291,56 @@ function FlatCards(p: CardsProps) {
   );
 }
 
-function DispatchMode(p: ActionsProps) {
+function DispatchButton(p: ActionsProps) {
   const b = bot();
-  const mode = p.dispatchMode ?? 'worker';
-  const canDispatch = !!p.dispatch;
-  const canBot = b.enabled && !!p.bot;
-  const handTo = mode === 'bot' && canBot ? p.bot : undefined;
-  const setup = mode === 'worker' && !b.enabled ? p.onSetupBot : undefined;
-  const onMode = p.onMode ?? ((m: 'worker' | 'bot') => {});
-  const onPick = p.onPick ?? (() => {});
-  const any = canDispatch || canBot || setup || p.copyAvailable;
+  const handTo = b.enabled ? p.bot : undefined;
+  const setup = !b.enabled ? p.onSetupBot : undefined;
+  if (!p.dispatch && !handTo && !setup) return null;
+  const reason = p.dispatch?.reason;
+  const live = p.dispatch?.live;
+  const held = handTo?.held;
   return (
-    <div className="dispatch-mode">
-      {any ? (
-        <>
-          <DispatchModeSwitch
-            mode={mode}
-            botsOff={!canBot}
-            disabled={p.disabled}
-            onMode={onMode}
-          />
-          {handTo ? (
-            <BotSelect
-              options={p.botOptions ?? []}
-              value={p.botKey}
-              disabled={p.busy}
-              onPick={onPick}
-            />
-          ) : null}
-          {setup ? (
-            <>
-              <Btn keyHint="L" onClick={setup}>
-                Set up bot
-              </Btn>
-              <span className="muted small">Bot is off. Opens Settings, Bot pane.</span>
-            </>
-          ) : null}
-          {p.copyAvailable ? (
-            <Btn
-              keyHint="C"
-              className="muted small"
-              disabled={p.disabled}
-              onClick={p.copyPrompt}
-            >
-              Copy for agent
-            </Btn>
-          ) : null}
-        </>
+    <div className="actions-row actions-dispatch">
+      {p.dispatch ? (
+        <Btn
+          keyHint="D"
+          className={live === undefined ? undefined : 'dispatch-live'}
+          disabled={p.disabled || p.closed || !!reason || p.dispatch.pending}
+          title={reason}
+          aria-describedby={live === undefined ? undefined : 'dispatch-live'}
+          onClick={p.dispatch.onClick}
+        >
+          Dispatch with Orca
+        </Btn>
       ) : null}
-      {p.liveSession ? (
-        <p className="muted small">
-          {`A live Orca session already works on #${p.liveSession}.`}
-        </p>
+      {handTo ? (
+        <Btn
+          primary={p.emphasis?.hand}
+          keyHint={held ? undefined : 'L'}
+          disabled={p.disabled || p.closed || held}
+          title={held ? botHeld(b) : undefined}
+          aria-describedby={held ? 'bot-held' : undefined}
+          onClick={handTo.onClick}
+        >
+          {held ? `With ${b.name}` : `Hand to ${b.name}`}
+        </Btn>
       ) : null}
+      {setup ? (
+        <Btn keyHint="L" onClick={setup}>
+          Set up bot
+        </Btn>
+      ) : null}
+      {setup ? <span className="muted small actions-caption">Bot is off. Opens Settings, Bot pane.</span> : null}
+      {held ? (
+        <span id="bot-held" className="muted small actions-caption">
+          {botHeld(b)}
+        </span>
+      ) : null}
+      {live === undefined ? null : (
+        <span id="dispatch-live" className="muted small actions-caption">
+          {`A live Orca session already works on #${live}.`}
+        </span>
+      )}
     </div>
   );
 }
@@ -400,7 +374,7 @@ export function ActionsPanel(p: ActionsProps) {
         <Btn className="actions-new" keyHint="n" disabled={p.disabled} onClick={p.onNew}>
           + New issue
         </Btn>
-        <DispatchMode {...p} />
+        <DispatchButton {...p} />
       </div>
     </div>
   );

@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 const noop = () => {};
-const panel = (bot: { held: boolean; onClick: () => void }, extra?: Partial<Parameters<typeof ActionsPanel>[0]>) =>
+const panel = (bot: { held: boolean; onClick: () => void }) =>
   createElement(ActionsPanel, {
     disabled: false,
     closed: false,
@@ -44,43 +44,73 @@ const panel = (bot: { held: boolean; onClick: () => void }, extra?: Partial<Para
     onReopen: noop,
     onNew: noop,
     bot,
-    ...extra,
   });
 
-const byText = (el: HTMLElement, text: string) => {
-  return [...el.querySelectorAll<HTMLButtonElement>('button')].find(
-    (b) => b.textContent?.startsWith(text)
-  );
-};
+const buttons = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>('button')];
+const byText = (el: HTMLElement, text: string) => buttons(el).find((b) => b.textContent?.startsWith(text));
 
-describe('Dispatch mode switch', () => {
-  it('shows New worker | Orca bot switch when dispatch is available', () => {
-    const el = render(panel({ held: false, onClick: noop }));
-    const seg = el.querySelector('.dp-mode');
-    expect(seg).not.toBeNull();
-    expect(seg?.textContent).toContain('New worker');
-    expect(seg?.textContent).toContain('Orca bot');
-  });
-
-  it('shows Set up bot when bot is off', () => {
-    setOrgSettings(DEFAULT_SETTINGS);
-    const onSetupBot = vi.fn();
-    const el = render(panel({ held: false, onClick: noop }, { onSetupBot }));
-    expect(byText(el, 'Set up bot')).toBeDefined();
-    expect(el.textContent).toContain('Bot is off. Opens Settings, Bot pane.');
-  });
-
-  it('is replaced by Orca bot mode while the bot is on', () => {
+describe('Issue actions panel', () => {
+  it('runs the handler of each action on click', () => {
     setOrgSettings(TEST_SETTINGS);
-    const el = render(panel({ held: false, onClick: noop }, {
-      botsAvailable: true,
-      botOptions: [],
-      onMode: () => {},
-      onPick: () => {},
-    }));
-    expect(byText(el, 'Set up bot')).toBeUndefined();
-    const seg = el.querySelector('.dp-mode');
-    expect(seg).not.toBeNull();
+    const h = {
+      onComment: vi.fn(),
+      onEditTitle: vi.fn(),
+      onClose: vi.fn(),
+      onReopen: vi.fn(),
+      onNew: vi.fn(),
+      dispatch: vi.fn(),
+      bot: vi.fn(),
+    };
+    const props = {
+      disabled: false,
+      onComment: h.onComment,
+      onEditTitle: h.onEditTitle,
+      onClose: h.onClose,
+      onReopen: h.onReopen,
+      onNew: h.onNew,
+      dispatch: { onClick: h.dispatch },
+      bot: { held: false, onClick: h.bot },
+    };
+    const open = render(createElement(ActionsPanel, { ...props, closed: false }));
+    const click = (text: string) => act(() => byText(open, text)?.click());
+    click('Comment');
+    click('Edit title');
+    click('Close as completed');
+    click('Not planned');
+    click('+ New issue');
+    click('Dispatch with Orca');
+    click('Hand to Bot');
+    expect(h.onComment).toHaveBeenCalledTimes(1);
+    expect(h.onEditTitle).toHaveBeenCalledTimes(1);
+    expect(h.onClose.mock.calls).toEqual([['COMPLETED'], ['NOT_PLANNED']]);
+    expect(h.onNew).toHaveBeenCalledTimes(1);
+    expect(h.dispatch).toHaveBeenCalledTimes(1);
+    expect(h.bot).toHaveBeenCalledTimes(1);
+
+    act(() => root?.render(createElement(ActionsPanel, { ...props, closed: true })));
+    click('Reopen');
+    expect(h.onReopen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Hand to Bot button', () => {
+  it('is enabled and runs the handler when the issue lacks the bot label', () => {
+    const onClick = vi.fn();
+    const el = render(panel({ held: false, onClick }));
+    const btn = byText(el, 'Hand to Bot');
+    expect(btn?.disabled).toBe(false);
+    act(() => btn?.click());
+    expect(onClick).toHaveBeenCalled();
+  });
+
+  it('reads With Bot, is disabled and carries its tooltip when the label is set', () => {
+    const el = render(panel({ held: true, onClick: noop }));
+    const btn = byText(el, 'With Bot');
+    expect(btn?.disabled).toBe(true);
+    expect(btn?.title).toBe(BOT_HELD);
+    const described = btn?.getAttribute('aria-describedby');
+    expect(described && el.querySelector(`#${described}`)?.textContent).toBe(BOT_HELD);
+    expect(byText(el, 'Hand to Bot')).toBeUndefined();
   });
 });
 
@@ -175,16 +205,9 @@ describe('bot settings', () => {
 
   it('names the configured bot and its label', () => {
     setOrgSettings({ ...TEST_SETTINGS, bot: { ...TEST_BOT, name: 'Fixer', label: 'fixer' } });
-    const el = render(panel({ held: true, onClick: noop }, {
-      dispatchMode: 'bot',
-      botsAvailable: true,
-      botOptions: [{ key: 'orca:Fixer', target: { kind: 'orca', name: 'Fixer' }, label: 'Fixer', hint: '' }],
-      botKey: 'orca:Fixer',
-      onMode: () => {},
-      onPick: () => {},
-    }));
-    expect(el.querySelector('.dp-mode')).not.toBeNull();
-    expect(el.textContent).toContain('Fixer');
+    const el = render(panel({ held: true, onClick: noop }));
+    expect(byText(el, 'With Fixer')).toBeDefined();
+    expect(el.textContent).toContain('Fixer already has this issue. The fixer label is set.');
   });
 
   it('hides Hand to when no bot is configured', () => {
@@ -220,11 +243,11 @@ describe('Set up bot button', () => {
     expect(onSetupBot).toHaveBeenCalled();
   });
 
-  it('is replaced by Orca bot mode while the bot is on', () => {
+  it('is replaced by Hand to Bot while the bot is on', () => {
     setOrgSettings(TEST_SETTINGS);
     const el = render(withSetup(noop));
     expect(byText(el, 'Set up bot')).toBeUndefined();
-    expect(el.querySelector('.dp-mode')).not.toBeNull();
+    expect(byText(el, 'Hand to Bot')).toBeDefined();
   });
 
   it('lists L as set up a bot in the help keys while the bot is off', () => {
